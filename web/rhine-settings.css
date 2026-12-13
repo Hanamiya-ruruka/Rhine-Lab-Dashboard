@@ -1,0 +1,113 @@
+#settingsDialog {
+  --rule:1px solid #14161932;
+  --mute:#615e59;
+  width:min(896px,95vw);
+  max-width:96vw;
+  height:min(650px,92dvh);
+  max-height:94dvh;
+  padding:0 clamp(14px,2.5vw,32px);
+  overflow:hidden;
+  font:14px/1.4 var(--cjk);
+}
+#settingsDialog[open] {display:flex;flex-direction:column}
+#settingsDialog [hidden] {display:none!important}
+#settingsDialog::backdrop {background:#12131691}
+#settingsDialog :focus-visible {outline:2px solid #b34a00;outline-offset:-2px}
+#settingsDialog button {border-radius:0;font-size:13px;white-space:nowrap}
+#settingsDialog .settings-head {padding:20px 0 16px;gap:15px;margin:0}
+#settingsDialog .settings-head h3 {font:850 28px/1.1 var(--display);margin-top:9px;letter-spacing:-.04em}
+#configTitle span {color:var(--orange)}
+.config-code,.config-section span,.config-nav button:before,#gameIndex button span {font:600 11px var(--mono);letter-spacing:.06em}
+.config-register {flex:1;height:10px;background:repeating-linear-gradient(90deg,#16171645 0 1px,transparent 1px 7px);align-self:flex-end;margin-bottom:4px}
+#settingsDialog .secondary {padding:7px 13px;background:transparent;border:var(--rule);color:var(--ink)}
+#settingsDialog .secondary:hover {background:var(--ink);color:var(--card)}
+.config-nav {display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--ink)}
+#settingsDialog .config-nav button {display:flex;align-items:center;justify-content:center;gap:12px;background:none;padding:12px 4px;color:var(--ink);border:0;font-size:14px;font-weight:650}
+.config-nav button:before {content:attr(data-n);color:var(--mute)}
+#settingsDialog .config-nav button:hover {background:var(--paper)}
+#settingsDialog .config-nav button[aria-pressed=true] {background:var(--ink);color:white}
+#settingsDialog .config-nav button[aria-pressed=true]:before {color:var(--orange)}
+.config-panel {overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;flex:1;padding:12px 0}
+.config-panel h4,.config-section {font-size:13px;display:flex;align-items:center;gap:10px;margin:12px 0 4px}
+.config-panel h4:after,.config-section:after {content:"";flex:1;border-top:1px solid currentColor}
+.config-panel h4.caution {color:#984000}
+.config-line,.rule-tail {display:flex;justify-content:space-between;align-items:center;gap:12px}
+.config-line {border-bottom:var(--rule);padding:13px 4px;min-height:70px;font-weight:650}
+.config-line:last-child {border-bottom:0}
+#general .config-line {min-height:clamp(72px,11.5vh,100px)}
+#storage .config-line {min-height:54px;padding:8px 3px}
+.config-line small,#settingsDialog .sub,.rule-tail span {
+  display:block;color:var(--mute);font-weight:450;font-size:12px;
+  line-height:1.5;margin:4px 0 0;overflow-wrap:anywhere
+}
+.config-actions {display:flex;gap:6px}
+.config-line > :last-child {flex-shrink:0}
+.config-line output {font:13px var(--mono);color:var(--mute)}
+#settingsDialog .config-line input[type=checkbox] {
+  appearance:none;width:50px;height:25px;cursor:pointer;margin:0;border:1px solid var(--ink);
+  padding:3px;background:transparent;display:flex;align-items:stretch;
+}
+#settingsDialog .config-line input[type=checkbox]:before {content:"";width:14px;background:var(--ink)}
+#settingsDialog .config-line input:checked {background:var(--ink);justify-content:flex-end}
+#settingsDialog .config-line input:checked:before {background:var(--lime)}
+#settingsDialog .config-line input:disabled {opacity:.38;cursor:default}
+#settingsDialog select,#settingsDialog .settings-game input {
+  color:var(--ink);background:#fffdfa;padding:6px 10px;border:var(--rule);border-bottom-color:#14161999;
+  font:500 14px var(--cjk);min-width:0;height:35px
+}
+#settingsDialog .settings-game :disabled {background:var(--paper);color:var(--mute)}
+#settingsDialog #legacyNotice {border-left:2px solid var(--orange);padding-left:8px}
+#gamesConfig {display:flex;flex-direction:column;gap:12px}
+#gamesConfig>.sub {margin:0}
+.config-workspace {display:grid;grid-template-columns:minmax(164px,29%) 1fr;gap:clamp(15px,2vw,28px);flex:1;min-height:0}
+.config-workspace aside {display:flex;flex-direction:column;min-height:0;min-width:0;border-right:var(--rule);padding-right:14px}
+#gameIndex,#settingsGames {overflow:auto;scrollbar-width:thin;min-width:0}
+#gameIndex {flex:1}
+#settingsDialog #gameIndex button {display:flex;gap:12px;align-items:center;text-align:left;width:100%;border:none;border-bottom:var(--rule);background:none;color:var(--ink);padding:12px}
+#gameIndex b {overflow:hidden;text-overflow:ellipsis}
+#gameIndex button span {color:var(--mute)}
+#settingsDialog #gameIndex button:hover {background:var(--paper)}
+#settingsDialog #gameIndex button[aria-pressed=true] {background:var(--ink);color:white;box-shadow:inset 3px 0 var(--orange)}
+#gameIndex button[aria-pressed=true] span {color:var(--orange)}
+#settingsDialog #addGame {margin-top:9px;padding:9px}
+#settingsDialog .settings-game {display:flex;flex-direction:column;gap:11px;align-items:stretch;border:none;padding:0 5px 0 0}
+.config-section {margin:0}
+.config-section span {font-size:10px;color:var(--mute)}
+#settingsDialog .settings-game label {display:block;font-size:12px;font-weight:550;min-width:0}
+#settingsDialog .settings-game :is(input,select) {display:block;width:100%;margin-top:4px}
+.path-field {display:flex;align-items:end;gap:6px}
+#settingsDialog .browse {height:35px}
+.watch-rule {display:grid;grid-template-columns:1.45fr 1fr .85fr;gap:9px}
+#settingsDialog .delete {color:var(--crimson);border:1px solid #b81c1c80;background:none;padding:7px 12px}
+#settingsDialog .delete:hover {background:var(--crimson);color:white}
+#settingsDialog .settings-footer {display:flex;gap:9px;align-items:center;border-top:1px solid var(--ink);padding:10px 0;margin:0;min-height:60px}
+#settingsStatus {flex:1;min-width:0;font-size:12px;overflow-wrap:anywhere;max-height:4.2em;overflow:auto}
+#settingsStatus:before {display:inline-block;content:"";width:7px;height:7px;background:var(--ink);margin-right:9px}
+#settingsDialog:is([data-dirty],[data-busy]) #settingsStatus:before {background:var(--orange)}
+#settingsDialog #saveGames {background:var(--ink);color:white;padding:8px 13px}
+#settingsDialog #saveGames:hover {background:var(--orange);color:var(--ink)}
+@media(max-height:730px) {
+  #settingsDialog .settings-head {padding:12px 0}
+  #settingsDialog .settings-game {gap:8px}
+  #settingsDialog .config-nav button {padding:9px 4px}
+  #settingsDialog .settings-footer {min-height:52px;padding:7px 0}
+}
+@media(max-width:740px) {
+  .watch-rule {grid-template-columns:1fr 1fr}
+  .watch-rule label:first-child {grid-column:1/-1}
+}
+@media(max-width:610px) {
+  .config-nav button:before,.config-register {display:none}
+  #settingsDialog .config-nav button {font-size:12px}
+  .config-line output {max-width:95px}
+  .config-actions {flex-direction:column}
+  .config-workspace {display:flex;flex-direction:column;gap:12px}
+  .config-workspace aside {flex-direction:row;flex:none;border:0;padding:0;gap:6px}
+  #gameIndex {display:flex}
+  #settingsDialog #gameIndex button {width:auto;max-width:160px;padding:9px;gap:6px;flex:none}
+  #settingsDialog #addGame {margin:0;font-size:12px}
+  #settingsDialog .settings-footer {flex-wrap:wrap}
+  #settingsDialog[data-dirty] #settingsStatus {flex-basis:100%}
+  #settingsDialog .settings-head h3 {font-size:22px}
+  .config-code {font-size:9px}
+}

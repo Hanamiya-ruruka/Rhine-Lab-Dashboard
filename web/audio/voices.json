@@ -1,0 +1,329 @@
+{
+  "version": 2,
+  "voices": {
+    "request": [
+      "v2_request.wav"
+    ],
+    "process": [
+      "v2_process.wav"
+    ],
+    "authorized": [
+      "v2_authorized.wav"
+    ],
+    "open": [
+      "v2_open_1.wav",
+      "v2_open_2.wav",
+      "v2_open_3.wav"
+    ],
+    "switch": [
+      "v2_switch_1.wav",
+      "v2_switch_2.wav",
+      "v2_switch_3.wav"
+    ],
+    "close": [
+      "v2_close_1.wav",
+      "v2_close_2.wav",
+      "v2_close_3.wav"
+    ],
+    "daily": [
+      "v2_daily_1.wav",
+      "v2_daily_2.wav",
+      "v2_daily_3.wav",
+      "v2_daily_4.wav"
+    ],
+    "undo": [
+      "v2_undo_1.wav",
+      "v2_undo_2.wav",
+      "v2_undo_3.wav",
+      "v2_undo_4.wav"
+    ],
+    "complete": [
+      "v2_complete_1.wav",
+      "v2_complete_2.wav",
+      "v2_complete_3.wav"
+    ],
+    "weekly": [
+      "v2_weekly_1.wav",
+      "v2_weekly_2.wav",
+      "v2_weekly_3.wav"
+    ],
+    "topup": [
+      "v2_topup_1.wav",
+      "v2_topup_2.wav",
+      "v2_topup_3.wav"
+    ],
+    "count": [
+      "v2_count_1.wav",
+      "v2_count_2.wav",
+      "v2_count_3.wav"
+    ],
+    "reset": [
+      "v2_reset_1.wav",
+      "v2_reset_2.wav",
+      "v2_reset_3.wav"
+    ],
+    "launch": [
+      "v2_launch_1.wav",
+      "v2_launch_2.wav",
+      "v2_launch_3.wav",
+      "v2_launch_4.wav"
+    ],
+    "launchFailed": [
+      "v2_launchFailed_1.wav",
+      "v2_launchFailed_2.wav",
+      "v2_launchFailed_3.wav"
+    ],
+    "exit": [
+      "v2_exit_1.wav",
+      "v2_exit_2.wav",
+      "v2_exit_3.wav"
+    ],
+    "ledger": [
+      "v2_ledger_1.wav",
+      "v2_ledger_2.wav",
+      "v2_ledger_3.wav"
+    ],
+    "locate": [
+      "v2_locate_1.wav",
+      "v2_locate_2.wav",
+      "v2_locate_3.wav"
+    ],
+    "record": [
+      "v2_record_1.wav",
+      "v2_record_2.wav",
+      "v2_record_3.wav"
+    ],
+    "edit": [
+      "v2_edit_1.wav",
+      "v2_edit_2.wav",
+      "v2_edit_3.wav"
+    ],
+    "delete": [
+      "v2_delete_1.wav",
+      "v2_delete_2.wav",
+      "v2_delete_3.wav"
+    ],
+    "unconfirmed": [
+      "v2_unconfirmed_1.wav",
+      "v2_unconfirmed_2.wav",
+      "v2_unconfirmed_3.wav"
+    ],
+    "lock": [
+      "v2_lock_1.wav",
+      "v2_lock_2.wav",
+      "v2_lock_3.wav"
+    ],
+    "analysis": [
+      "v2_analysis_1.wav",
+      "v2_analysis_2.wav",
+      "v2_analysis_3.wav"
+    ],
+    "release": [
+      "v2_release_1.wav",
+      "v2_release_2.wav",
+      "v2_release_3.wav"
+    ],
+    "track": [
+      "v2_track_1.wav",
+      "v2_track_2.wav",
+      "v2_track_3.wav"
+    ],
+    "untrack": [
+      "v2_untrack_1.wav",
+      "v2_untrack_2.wav",
+      "v2_untrack_3.wav"
+    ],
+    "full": [
+      "v2_full_1.wav",
+      "v2_full_2.wav",
+      "v2_full_3.wav"
+    ],
+    "sync": [
+      "v2_sync_1.wav",
+      "v2_sync_2.wav",
+      "v2_sync_3.wav"
+    ],
+    "syncFailed": [
+      "v2_syncFailed_1.wav",
+      "v2_syncFailed_2.wav",
+      "v2_syncFailed_3.wav"
+    ],
+    "returnDaily": [
+      "v2_close_3.wav"
+    ],
+    "returnLedger": [
+      "v2_ledger_2.wav"
+    ],
+    "denied": [
+      "v2_denied.wav"
+    ],
+    "processing": [
+      "v2_processing.wav"
+    ],
+    "archive": [
+      "v2_archive.wav"
+    ],
+    "number": [
+      "v2_number.wav"
+    ],
+    "zeroThree": [
+      "v2_zeroThree.wav"
+    ]
+  },
+  "sfx": {
+    "power": "v2_power.wav",
+    "grant": "v2_grant.wav",
+    "open": "v2_open.wav",
+    "switch": "v2_switch.wav",
+    "close": "v2_close.wav",
+    "daily": "v2_daily.wav",
+    "undo": "v2_undo.wav",
+    "complete": "v2_complete.wav",
+    "topup": "v2_topup.wav",
+    "count": "v2_count.wav",
+    "reset": "v2_reset.wav",
+    "launch": "v2_launch.wav",
+    "launchFailed": "v2_launchFailed.wav",
+    "exit": "v2_exit.wav",
+    "ledger": "v2_ledger.wav",
+    "returnHold": "morph_hold.wav",
+    "locate": "v2_locate.wav",
+    "record": "v2_record.wav",
+    "edit": "v2_edit.wav",
+    "delete": "v2_delete.wav",
+    "unconfirmed": "v2_unconfirmed.wav",
+    "lock": "v2_lock.wav",
+    "analysis": "v2_analysis.wav",
+    "release": "v2_release.wav",
+    "track": "v2_track.wav",
+    "untrack": "v2_untrack.wav",
+    "full": "v2_full.wav",
+    "sync": "v2_sync.wav",
+    "syncFailed": "v2_syncFailed.wav",
+    "intercept": "v2_intercept.wav",
+    "impact": "v2_impact.wav",
+    "locator": "v2_locator.wav",
+    "uiAlert": "ui_alert.wav",
+    "uiConfirm": "ui_confirm.wav",
+    "uiClick": "ui_click.wav",
+    "uiToggle": "ui_toggle.wav"
+  },
+  "actions": {
+    "open": {
+      "cue": "open",
+      "delay": 0.232
+    },
+    "switch": {
+      "cue": "switch",
+      "delay": 0.332
+    },
+    "close": {
+      "cue": "close",
+      "delay": 0.282
+    },
+    "daily": {
+      "cue": "daily",
+      "delay": 0.242
+    },
+    "undo": {
+      "cue": "undo",
+      "delay": 0.242
+    },
+    "complete": {
+      "cue": "complete",
+      "delay": 0.377
+    },
+    "weekly": {
+      "cue": "daily",
+      "delay": 0.242
+    },
+    "topup": {
+      "cue": "topup",
+      "delay": 0.322
+    },
+    "count": {
+      "cue": "count",
+      "delay": 0.582
+    },
+    "reset": {
+      "cue": "reset",
+      "delay": 0.282
+    },
+    "launch": {
+      "cue": "launch",
+      "delay": 0.302
+    },
+    "launchFailed": {
+      "cue": "launchFailed",
+      "delay": 0.218
+    },
+    "exit": {
+      "cue": "exit",
+      "delay": 0
+    },
+    "ledger": {
+      "cue": "ledger",
+      "delay": 2.262
+    },
+    "locate": {
+      "cue": "locate",
+      "delay": 0.147
+    },
+    "record": {
+      "cue": "record",
+      "delay": 0.237
+    },
+    "edit": {
+      "cue": "edit",
+      "delay": 0.24
+    },
+    "delete": {
+      "cue": "delete",
+      "delay": 0.248
+    },
+    "unconfirmed": {
+      "cue": "unconfirmed",
+      "delay": 0.345
+    },
+    "lock": {
+      "cue": "lock",
+      "delay": 0.131
+    },
+    "analysis": {
+      "cue": "analysis",
+      "delay": 0.193
+    },
+    "release": {
+      "cue": "release",
+      "delay": 0.155
+    },
+    "track": {
+      "cue": "track",
+      "delay": 0.196
+    },
+    "untrack": {
+      "cue": "untrack",
+      "delay": 0.196
+    },
+    "full": {
+      "cue": "full",
+      "delay": 0.256
+    },
+    "sync": {
+      "cue": "sync",
+      "delay": 0.244
+    },
+    "syncFailed": {
+      "cue": "syncFailed",
+      "delay": 0.31
+    },
+    "returnDaily": {
+      "cue": "close",
+      "delay": 0.215
+    },
+    "returnLedger": {
+      "cue": "switch",
+      "delay": 0.215
+    }
+  }
+}

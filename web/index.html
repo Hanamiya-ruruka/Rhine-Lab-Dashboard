@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="zh-CN" data-rh-variant="archive">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Personal G Rhine Terminal VER 2.0 · RHINE ARCHIVE TERMINAL</title>
+<link rel="icon" href='data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 60"%3E%3Cpath d="M32 12 C14 12 14 48 32 48 C48 48 72 12 88 12 C106 12 106 48 88 48 C72 48 48 12 32 12 Z" fill="none" stroke="%23111214" stroke-width="8"/%3E%3C/svg%3E'>
+<link rel="stylesheet" href="rhine-tokens.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="rhine-rotate.css">
+<link rel="stylesheet" href="rhine-boot.css">
+<link rel="stylesheet" href="rhine-pages.css">
+<link rel="stylesheet" href="rhine-timed.css">
+<link rel="stylesheet" href="rhine-ledger.css">
+<link rel="stylesheet" href="rhine-daily.css">
+<link rel="stylesheet" href="rhine-settings.css">
+<link rel="stylesheet" href="rhine-access.css">
+</head>
+<body class="rhine-ui">
+<div id="rhine-backdrop" aria-hidden="true">
+  <div id="micro-bg"></div>
+  <div class="rhine-backdrop-dark"></div>
+</div>
+
+<!-- 整屏莱茵生命档案观测终端 -->
+<main class="shell" id="rhine-shell">
+
+  <header class="hud-tl">
+    <div class="brand-line-1"><span class="rh-kicker">RHINE LAB</span> PERSONAL TERMINAL &nbsp; / &nbsp; <span id="terminalPage">01</span></div>
+    <h1 id="brandTitle">Daily Archive<span>.</span></h1>
+  </header>
+
+  <aside class="left-rail" aria-label="游戏档案">
+    <div class="index-head"><strong>游戏档案</strong><span id="railTelemetry"></span></div>
+    <div class="tabs filter-tabs">
+      <button class="active" data-filter="all">全部游戏</button>
+      <button data-filter="todo">日常未完成</button>
+    </div>
+    <div id="orbitNodes" role="list" aria-label="游戏列表"></div>
+    <div id="rosterEmpty" hidden></div>
+  </aside>
+
+  <!-- 右上时钟 + 竖向放大版日常/周常/月卡统计看板 -->
+  <section class="hud-tr" aria-label="系统时钟与总览计数">
+    <div class="clock-block">
+      <div class="clock-main">
+        <button type="button" id="time-access" aria-label="长按 1.8 秒进入时长档案，支持空格或回车"><span>TIME</span></button>
+        <span id="hudClockHM" class="hm">00:00</span>
+        <button id="audioToggle" data-audio-toggle class="rh-switch rh-switch--clock is-on" type="button" role="switch" aria-checked="true" aria-label="音效开关" title="音效开关">
+          <span class="rh-switch-track"><i class="rh-switch-knob"></i></span>
+          <span class="rh-switch-static" id="audioState">ON</span>
+        </button>
+        <div class="clock-side">
+          <span id="hudClockSec" class="sec">00</span>
+          <span id="hudClockDate" class="date"><span>JST // 05:00 RESET</span><span id="ledgerClockDate"></span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 竖向放大版统计面板 -->
+    <div class="telemetry-vertical">
+      <div class="tv-metric" data-metric="daily" tabindex="0" role="group" aria-label="日常完成">
+        <div class="tv-row">
+          <div class="tv-info">
+            <span class="tv-title">日常完成</span>
+          </div>
+          <div class="tv-num"><strong id="daily">0</strong><span> / <b id="daily-total">0</b></span></div>
+        </div>
+        <div class="tv-strip" id="strip-daily" aria-hidden="true"></div>
+      </div>
+
+      <div class="tv-metric" data-metric="weekly" tabindex="0" role="group" aria-label="周常完成">
+        <div class="tv-row">
+          <div class="tv-info">
+            <span class="tv-title">周常完成</span>
+          </div>
+          <div class="tv-num"><strong id="weekly">0</strong><span> / <b id="weekly-total">0</b></span></div>
+        </div>
+        <div class="tv-strip" id="strip-weekly" aria-hidden="true"></div>
+      </div>
+
+      <div class="tv-metric" data-metric="monthly" tabindex="0" role="group" aria-label="月卡有效">
+        <div class="tv-row">
+          <div class="tv-info">
+            <span class="tv-title">月卡有效</span>
+          </div>
+          <div class="tv-num"><strong id="monthly">0</strong><span> 款</span></div>
+        </div>
+        <div class="tv-strip" id="strip-monthly" aria-hidden="true"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 中央主舞台：纯净莫比乌斯环 + 外围指向型游戏卡片 -->
+  <section class="stage-center" id="stageCenter" aria-label="莫比乌斯游戏观测环">
+    <!-- 外包 3D / 3DCSS 资产专用挂载槽 -->
+    <div id="rhine-motif-slot" class="motif-3d-slot" data-curve="gerono-lemniscate" data-aspect="2.1">
+      <div id="rhine-rotate-hit" aria-hidden="true"></div>
+      <svg id="rhine-hold-ring" viewBox="0 0 94 94" aria-hidden="true">
+        <circle id="holdSweep" cx="47" cy="47" r="45" pathLength="720" stroke-dasharray="360 720" transform="rotate(-90 47 47)"/>
+        <use href="#holdSweep" transform="translate(94 0) scale(-1 1)"/>
+        <path d="M47 5v12M47 77v12M5 47h12M77 47h12M43 23h8M43 71h8"/>
+        <rect x="17" y="36" width="60" height="22" fill="var(--ink)" stroke="none"/>
+        <text x="47" y="51" text-anchor="middle" stroke="none" fill="white"></text>
+      </svg>
+    </div>
+
+    <!-- The archive keeps its full viewport until the last frame. Measure the destination independently. -->
+    <div id="return-frame" class="motif-3d-slot" aria-hidden="true"></div>
+    <!-- 构造几何莫比乌斯母题（保持本体纯净，不被游戏卡片压住） -->
+    <svg id="mobiusSvg" class="mobius-svg" viewBox="0 0 1200 570" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <g class="construct-guides construct-guides--mobius">
+        <line x1="600" y1="24" x2="600" y2="546" stroke-dasharray="2 6"/>
+        <line x1="80" y1="285" x2="1120" y2="285" stroke-dasharray="2 6"/>
+        <circle cx="385" cy="285" r="215" fill="none" stroke-dasharray="3 9"/>
+        <circle cx="815" cy="285" r="215" fill="none" stroke-dasharray="3 9"/>
+      </g>
+
+      <g class="construct-guides construct-guides--turbine">
+        <!-- PV array 极简水平基准扫描线与方点定位符（把舞台完全留给 5×48 档案阵列） -->
+        <line x1="395" y1="285" x2="805" y2="285" class="guide-polar-axis" opacity="0.52"/>
+        <rect x="430" y="212" width="3" height="3" class="guide-pole-node" opacity="0.55"/>
+        <rect x="430" y="346" width="3" height="3" class="guide-pole-node" opacity="0.55"/>
+        <rect x="768" y="212" width="3" height="3" class="guide-pole-node" opacity="0.55"/>
+        <rect x="768" y="346" width="3" height="3" class="guide-pole-node" opacity="0.55"/>
+        <rect x="598.5" y="283.5" width="3" height="3" class="core-singularity"/>
+      </g>
+      <!-- 白色账本页：DNA 双螺旋 17° 斜轴构造线 -->
+      <g class="construct-guides construct-guides--dna">
+        <line x1="250" y1="285" x2="950" y2="285" stroke-dasharray="1 8" opacity="0.55"/>
+        <path d="M 678,285 A 78,78 0 0,0 674.6,262.2" fill="none" class="guide-arc-accent"/>
+        <g transform="rotate(-17 600 285)">
+          <line x1="210" y1="285" x2="990" y2="285" stroke-dasharray="4 6"/>
+          <line x1="250" y1="215" x2="950" y2="215" stroke-dasharray="2 7"/>
+          <line x1="250" y1="355" x2="950" y2="355" stroke-dasharray="2 7"/>
+          <line x1="320" y1="208" x2="320" y2="222"/>
+          <line x1="460" y1="208" x2="460" y2="222"/>
+          <line x1="600" y1="205" x2="600" y2="225" class="guide-tick-accent"/>
+          <line x1="740" y1="208" x2="740" y2="222"/>
+          <line x1="880" y1="208" x2="880" y2="222"/>
+          <line x1="320" y1="348" x2="320" y2="362"/>
+          <line x1="460" y1="348" x2="460" y2="362"/>
+          <line x1="600" y1="345" x2="600" y2="365" class="guide-tick-accent"/>
+          <line x1="740" y1="348" x2="740" y2="362"/>
+          <line x1="880" y1="348" x2="880" y2="362"/>
+        </g>
+      </g>
+
+      <!-- 主体 RING：双反向大弧 + 交叉直线 -->
+      <path id="mobiusRingGhost"
+            d="M 385,70 A 215,215 0 1,0 385,500 C 495,500 705,70 815,70 A 215,215 0 1,1 815,500 C 705,500 495,70 385,70 Z"
+            fill="none"/>
+      <path id="mobiusRingMain"
+            d="M 385,70 A 215,215 0 1,0 385,500 C 495,500 705,70 815,70 A 215,215 0 1,1 815,500 C 705,500 495,70 385,70 Z"
+            fill="none"/>
+      <path id="mobiusOrbitTrack"
+            d="M 385,70 A 215,215 0 1,0 385,500 C 495,500 705,70 815,70 A 215,215 0 1,1 815,500 C 705,500 495,70 385,70 Z"
+            fill="none"/>
+
+      <!-- 动态外引线 SVG 层（从环上锚点拉出折线指向外围游戏卡） -->
+      <g id="orbitCalloutLines" class="orbit-callout-svg"></g>
+
+    </svg>
+
+    <div id="ui-daily" class="rhine-page" data-visible aria-label="日常">
+      <div class="daily-caption" hidden>
+        <span>长按环心 1 秒切换至账本</span>
+        <nav class="flat-nav" aria-label="平面模式"><small>平面模式</small>
+          <button data-jump="dna">游戏账本 →</button><button data-jump="turbine">时长档案 →</button>
+        </nav>
+      </div>
+      <!-- 中央下方实时操作日志控制台（真数据 + 遥测流） -->
+      <div class="stage-console" aria-label="终端状态与实时遥测流">
+        <div class="console-header">
+          <div class="console-title-group">
+            <span class="rh-kicker" id="filterBadge">ALL SECTORS</span>
+            <h2 id="greeting">历史记录</h2>
+            <span class="console-sep">//</span>
+            <p id="summary">正在读取…</p>
+          </div>
+          <button id="toggleLog" aria-expanded="false" aria-controls="fakeTerminalFeed">展开 ＋</button>
+        </div>
+        <div id="fakeTerminalFeed" class="console-feed"></div>
+      </div>
+    </div>
+
+    <section id="ui-timed" class="rhine-page" aria-labelledby="tel-title" inert>
+      <header class="top-header">
+        <div><div class="time-brand"><b>RHINE LAB</b> <span>PERSONAL TERMINAL</span> / 03</div>
+          <h1 id="tel-title">Time Archive<span>.</span></h1>
+        </div>
+        <div class="time-sum">
+          <div class="time-label">累计游戏时长 <span id="tel-gameCount"></span></div>
+          <div class="time-reading"><strong id="tel-headerTotalHours">—</strong> h</div>
+          <div class="time-elapsed" id="tel-elapsed"></div>
+        </div>
+        <div class="time-clock">
+          <div><span id="tel-clockDate"></span><button id="tel-audioToggle" data-audio-toggle role="switch" aria-checked="true" aria-label="音效开关">AUDIO: ON</button></div>
+          <div><span id="tel-clockHM"></span><small id="tel-clockSec"></small></div>
+        </div>
+      </header>
+      <main class="time-banks">
+        <section class="timed-wing" aria-label="单机游戏">
+          <div class="bank-heading"><span><b>A</b> SINGLE PLAYER</span><button id="tel-track3ABtn">管理追踪 ＋</button></div>
+          <div class="bank-total"><h2>单机游戏</h2><span><strong id="tel-total3AHeader">—</strong> h</span></div>
+          <div class="bank-strip" id="tel-strip3A"></div>
+          <div class="bank-meta"><span id="tel-count3ALabel"></span><span id="tel-share3A"></span></div>
+          <div class="time-index" id="tel-ledger3AList"></div>
+          <button class="bank-rest" id="tel-folded3AStrip"><span id="tel-folded3ACount"></span><span>查看全部 ↗</span></button>
+        </section>
+        <div class="column-guide" aria-hidden="true">
+          <span>A　/　COL 01–03</span><i></i><span>B　/　COL 04–05</span>
+        </div>
+        <section class="timed-wing" aria-label="持续运营">
+          <div class="bank-heading"><span><b>B</b> LIVE SERVICE</span><button id="tel-trackLiveBtn">管理追踪 ＋</button></div>
+          <div class="bank-total"><h2>持续运营</h2><span><strong id="tel-totalLiveHeader">—</strong> h</span></div>
+          <div class="bank-strip" id="tel-stripLive"></div>
+          <div class="bank-meta"><span id="tel-countLiveLabel"></span><span id="tel-shareLive"></span></div>
+          <div class="time-index" id="tel-ledgerLiveList"></div>
+          <button class="bank-rest" id="tel-foldedLiveStrip"><span id="tel-foldedLiveCount"></span><span>查看全部 ↗</span></button>
+        </section>
+      </main>
+      <svg id="tel-leader" aria-hidden="true">
+        <path pathLength="1" />
+        <rect width="7" height="7" />
+        <text></text>
+      </svg>
+      <div id="tel-turnSurface" hidden aria-hidden="true"></div>
+      <div class="time-caption">
+        <span id="tel-activeFocusReadout"></span>
+        <span id="tel-holdHint">悬停抽取　/　点击索引锁定分析</span>
+        <div id="tel-inspector" hidden>
+          <span class="lock-indicator">已锁定</span>
+          <button id="tel-flip" title="横向拖动档案或按左右方向键翻面">翻至正面</button>
+          <button id="tel-showDetail">详情</button>
+          <button id="tel-release">解锁 <small>Esc</small></button>
+        </div>
+        <span id="tel-analysisSummary" role="status"></span>
+      </div>
+      <footer class="terminal-shell">
+        <div class="archive-nav">
+          <button id="tel-rhine-return">← 返回账本</button>
+          <button id="tel-find" aria-haspopup="dialog" aria-keyshortcuts="Control+K">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M12.5 12.5 18 18"/></svg>
+            检索档案 <kbd>Ctrl K</kbd>
+          </button>
+        </div>
+        <details class="time-log"><summary>同步记录 <span id="tel-logCountReadout"></span></summary>
+          <div id="tel-logEntries"></div>
+        </details>
+        <div class="time-actions">
+          <div class="time-health" role="status">
+            <b id="tel-warningPlaque">等待数据</b>
+            <span id="tel-playtimeStatus"></span>
+          </div>
+          <button id="tel-syncDataBtn">同步时长</button>
+        </div>
+      </footer>
+
+      <dialog id="tel-catalog" aria-labelledby="tel-catalogTitle">
+        <header class="catalog-head">
+          <h2 id="tel-catalogTitle">档案检索</h2>
+          <span>ARCHIVE INDEX</span>
+          <button id="tel-catalogClose" aria-label="关闭检索">Esc　×</button>
+        </header>
+        <div class="catalog-field">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M12.5 12.5 18 18"/></svg>
+          <input id="tel-query" type="search" placeholder="游戏名、档案编号或 Steam AppID" aria-label="搜索中英文游戏名、档案编号或 Steam AppID"
+            role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="tel-results" autocomplete="off" spellcheck="false" autofocus>
+        </div>
+        <div class="catalog-filters" role="group" aria-label="档案范围">
+          <button data-scope="all">全部 <small></small></button>
+          <button data-scope="3A">单机游戏 <small></small></button>
+          <button data-scope="LIVE">持续运营 <small></small></button>
+        </div>
+        <div class="catalog-columns" aria-hidden="true"><span>编号</span><span>游戏名称</span><span>累计时长 ↓</span></div>
+        <div id="tel-results" role="listbox" aria-label="检索结果"></div>
+        <p id="tel-catalogEmpty" hidden></p>
+        <footer class="catalog-foot"><span id="tel-matchCount" role="status"></span><span>↑ ↓　选择　　Enter　调阅</span></footer>
+      </dialog>
+
+      <div class="modal-overlay" id="tel-detailModal" role="dialog" aria-modal="true" aria-labelledby="tel-detailName">
+        <div class="modal-card">
+          <div class="modal-top">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span class="kicker kicker-orange" id="tel-detailSector">3A_SINGLE</span>
+              <span class="micro-bold">// SPECIMEN RECORD</span>
+            </div>
+            <button class="micro-btn" id="tel-closeDetailBtn" type="button">ESC [×]</button>
+          </div>
+
+          <div class="modal-form">
+            <div class="warning-plaque">
+              <span class="kicker kicker-black">[ SPECIMEN RECORD ]</span>
+              <span class="micro">PLAYTIME RECORD</span>
+            </div>
+            <div class="field-group">
+              <label class="micro">TITLE // <span class="zh">档案标题</span></label>
+              <div class="micro-bold" id="tel-detailName" style="font-size: 15px; letter-spacing: 0.4px;">—</div>
+              <div class="micro" id="tel-detailNameEn" style="margin-top: 4px; color: var(--mute);"></div>
+            </div>
+
+            <div class="field-grid-2">
+              <div class="field-group">
+                <label class="micro">CUMULATIVE // <span class="zh">累计时长</span></label>
+                <div class="micro-bold" id="tel-detailHours" style="font-size: 22px;">—</div>
+              </div>
+              <div class="field-group">
+                <label class="micro">SECTOR_RANK // <span class="zh">扇区排名</span></label>
+                <div class="micro-bold" id="tel-detailRank" style="font-size: 22px;">—</div>
+              </div>
+            </div>
+
+            <div class="field-grid-2">
+              <div class="field-group">
+                <label class="micro">SHARE // <span class="zh">组内 / 全部</span></label>
+                <div class="micro-bold" id="tel-detailShare">—</div>
+              </div>
+              <div class="field-group">
+                <label class="micro">SOURCE // <span class="zh">数据来源</span></label>
+                <div class="micro-bold" id="tel-detailSource">—</div>
+              </div>
+            </div>
+
+            <div class="field-grid-2">
+              <div class="field-group">
+                <label class="micro">SESSIONS // <span class="zh">本地会话数</span></label>
+                <div class="micro-bold" id="tel-detailSessions">—</div>
+                <div class="micro" id="tel-knownSessions"></div>
+              </div>
+              <div class="field-group">
+                <label class="micro">LAST END // <span class="zh">最近结束</span></label>
+                <div class="micro-bold" id="tel-detailLast">—</div>
+                <div class="micro" id="tel-lastDuration"></div>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="micro">APP ID // <span class="zh">Steam AppID</span></label>
+              <div class="micro" id="tel-detailAppid" style="color: var(--mute);">—</div>
+            </div>
+
+            <section class="session-history" id="tel-activity" hidden aria-label="最近三十日时长">
+              <div class="micro-bold"><span>近 30 日</span><output for="tel-dayPicker" id="tel-dayValue"></output></div>
+              <div class="session-chart">
+                <div aria-hidden="true" id="tel-dayBars"></div>
+                <input id="tel-dayPicker" type="range" min="0" max="29" value="29" aria-label="逐日查看时长" />
+              </div>
+              <div class="micro-bold"><span id="tel-activityDays"></span><span id="tel-activityLongest"></span></div>
+              <div class="micro" id="tel-activityNote"></div>
+            </section>
+
+            <div class="modal-actions">
+              <span class="micro tracking-status" id="tel-detailTrackNotice" role="status"></span>
+              <button class="btn-secondary-dark" id="tel-trackDetailBtn" type="button">加入追踪</button>
+              <button class="btn-secondary-dark" id="tel-focusDetailBtn" type="button">锁定为焦点</button>
+              <button class="btn-inverted" style="width: auto; padding: 7px 16px;" id="tel-closeDetailBtn2" type="button">关闭 / CLOSE</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-overlay" id="tel-trackingModal" role="dialog" aria-modal="true" aria-labelledby="tel-trackingTitle">
+        <div class="modal-card">
+          <div class="modal-top">
+            <span class="micro-bold" id="tel-trackingTitle">管理追踪</span>
+            <button class="micro-btn" id="tel-closeTrackingBtn" type="button">ESC [×]</button>
+          </div>
+          <div class="modal-form">
+            <p class="track-guide">勾选后，侧栏只显示所选游戏。全部取消后恢复时长前五。</p>
+            <input class="rl-input" id="tel-trackingSearch" type="search" aria-label="搜索本组游戏" placeholder="搜索本组游戏">
+            <div class="tracking-list" id="tel-trackingList"></div>
+            <div class="modal-actions">
+              <span class="micro tracking-status" id="tel-trackingCount" role="status"></span>
+              <button class="btn-secondary-dark" id="tel-clearTrackingBtn" type="button">清除本组</button>
+              <button class="btn-inverted" style="width: auto; padding: 7px 16px;" id="tel-doneTrackingBtn" type="button">完成</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ui-ledger" class="rhine-page" aria-label="游戏账本" inert>
+      <div id="led-toast" role="status"></div>
+      <div class="led-metrics" id="led-metrics"></div>
+      <aside class="led-index" aria-label="游戏消费档案">
+        <div class="led-heading"><strong id="led-scope">游戏档案</strong><small id="led-count"></small></div>
+        <div class="cat-tabs"><button data-cat="all">全部游戏</button><button data-cat="buyout">买断</button><button data-cat="gacha">持续消费</button></div>
+        <div id="led-games"></div>
+      </aside>
+      <aside class="led-side" aria-label="消费分析和明细">
+        <div class="period-pills" aria-label="统计周期"><button data-period="month">本月</button><button data-period="quarter">近三月</button><button data-period="year">今年</button><button data-period="all">全部</button></div>
+        <div id="led-panel"></div>
+        <button type="button" id="led-openDrawerBtn">＋ 记录消费</button>
+      </aside>
+      <div id="led-axis">
+        <div class="led-samples" id="led-keyA"><i class="A"></i>A 买断</div>
+        <div class="led-samples" id="led-keyB"><i class="B"></i>B 持续消费</div>
+        <time id="led-start"></time><time id="led-end"></time>
+      </div>
+      <svg id="led-marks" aria-hidden="true"><path/><circle r="4"/></svg>
+      <div class="led-stream">
+        <div class="led-time"><span id="led-holdHint">长按中心 1 秒返回日常</span></div>
+        <div id="led-edgeNote" hidden></div>
+        <button id="led-expand" aria-expanded="false" aria-controls="led-rows"><span id="led-streamScope">近期流水</span><span>展开 ＋</span></button>
+        <div id="led-rows"></div>
+      </div>
+      <div class="led-tools"><button id="led-rhine-return">← 返回日常</button><button class="flat-nav" data-jump="turbine">时长档案 →</button></div>
+      <svg id="led-guide" aria-hidden="true"><path/><circle r="4"/></svg>
+      <div id="led-probe" hidden></div>
+      <div id="led-drawerBackdrop" hidden>
+        <form class="entry-drawer" id="led-entryForm" aria-labelledby="led-entryTitle">
+          <div class="drawer-fields">
+            <output id="led-preview"></output>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--line);">
+              <div>
+                <span class="rh-kicker" style="background: var(--orange); color: #060607;">LEDGER / ENTRY</span>
+                <h3 id="led-entryTitle" style="margin: 5px 0 0; font-size: 18px;">记一笔游戏支出</h3>
+              </div>
+              <button type="button" id="led-closeDrawerBtn">关闭</button>
+            </div>
+
+            <div class="field-group">
+              <label class="rh-label" for="led-inputGameName">游戏项目 // GAME TITLE</label>
+              <input type="text" id="led-inputGameName" maxlength="64" list="led-knownGamesList" placeholder="输入或选择游戏（如：绝区零 / 艾尔登法环）" required />
+              <datalist id="led-knownGamesList"></datalist>
+            </div>
+
+            <fieldset id="led-types">
+              <legend class="rh-label">消费类型 // TYPE</legend>
+              <div class="led-samples"><i class="A"></i>A</div>
+              <label><input type="radio" name="subType" value="本体买断">本体买断</label>
+              <label><input type="radio" name="subType" value="DLC/扩展包">DLC</label>
+              <div class="led-samples"><i class="B"></i>B</div>
+              <label><input type="radio" name="subType" value="氪金" checked>氪金</label>
+              <label><input type="radio" name="subType" value="大小月卡/通行证">月卡 / 通行证</label>
+            </fieldset>
+
+            <div class="field-group">
+              <label class="rh-label" for="led-inputItemTag">项目备注标签 // ITEM TAG</label>
+              <input type="text" id="led-inputItemTag" maxlength="120" placeholder="输入备注或选用下方短语" required />
+              <div class="subtag-chips" id="led-subtagChips"></div>
+            </div>
+
+            <div class="field-group">
+              <label class="rh-label" for="led-inputDate">消费日期 // DATE</label>
+              <input type="date" id="led-inputDate" required />
+            </div>
+
+            <div class="field-group">
+              <label class="rh-label" for="led-inputAmount">实付金额 (¥)</label>
+              <input type="number" id="led-inputAmount" min="0.01" step="0.01" max="9999999" placeholder="例如 610" required />
+            </div>
+          </div>
+
+          <div class="entry-actions">
+            <button type="button" id="led-cancelDrawerBtn" style="flex: 1;">取消</button>
+            <button type="submit" id="led-submit" class="btn-orange" style="flex: 2;" aria-live="polite">确认入账</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </section>
+
+  <!-- 检视标本档案罩（点击游戏卡片主体展开详细月卡/卡池/抽卡配置） -->
+  <aside id="specimenPanel" class="specimen-panel" hidden aria-label="游戏档案检视面板">
+    <div class="corner-tick tl"></div>
+    <div class="corner-tick tr"></div>
+    <div class="corner-tick bl"></div>
+    <div class="corner-tick br"></div>
+
+    <div id="specimenGhost" class="specimen-ghost" aria-hidden="true">01</div>
+
+    <div class="specimen-head">
+      <div>
+        <div class="specimen-kicker-row">
+          <span class="rh-kicker" id="specimenIndex">NODE // 01</span>
+          <span class="rh-label" id="specimenStatusTag">STATUS // PENDING</span>
+        </div>
+        <h3 id="specimenTitle" contenteditable="plaintext-only" spellcheck="false" aria-label="游戏名称" title="点击可修改游戏名称">未选择游戏</h3>
+      </div>
+      <div class="specimen-head-actions">
+        <button id="specimenLaunchBtn" class="btn-solid">启动游戏 ↗</button>
+        <button id="specimenCloseBtn" class="secondary" aria-label="关闭检视面板">×</button>
+      </div>
+    </div>
+
+    <hr class="rh-hairline">
+
+    <div id="specimenBody" class="specimen-body">
+      <div class="spec-section">
+        <div class="spec-section-head"><span class="rh-label">任务状态</span><span class="rh-label">JST 05:00</span></div>
+        <div class="spec-checks">
+          <button class="spec-check-btn" id="specDailyBtn">日常 <span></span><i class="dot"></i></button>
+          <button class="spec-check-btn" id="specWeeklyBtn">周常 <span></span><i class="dot"></i></button>
+        </div>
+      </div>
+      <div class="spec-section">
+        <div class="spec-dates">
+          <button id="specEditDaysBtn" aria-expanded="false" aria-controls="specDaysEditor">月卡剩余<strong></strong></button>
+          <button id="specEditDateBtn" aria-expanded="false" aria-controls="specDateEditor">卡池截止<strong></strong><small></small></button>
+        </div>
+        <div id="specDaysEditor" class="spec-editor" hidden>
+          <label>剩余天数 <input type="number" min="0" max="999" required id="specCardDays"></label>
+          <button id="specTopupBtn">续期 +29 天</button>
+        </div>
+        <div id="specDateEditor" class="spec-editor" hidden>
+          <input type="date" id="specEndDate" aria-label="卡池截止日期" min="0001-01-01" max="9999-12-31" required>
+          <button id="specSaveDateBtn" class="btn-solid">保存</button>
+          <button id="specClearDateBtn">清除</button>
+        </div>
+      </div>
+      <div class="spec-section" id="specPools">
+        <div class="spec-section-head"><span class="rh-label">抽卡进度</span><span class="rh-label">已垫 / 目标</span></div>
+      </div>
+    </div>
+
+    <div class="specimen-foot">
+      <span class="rh-label" id="specLaunchHint"></span>
+      <span class="rh-label">ESC　归位</span>
+    </div>
+  </aside>
+
+  <!-- 右侧阅读区：卡池与归档共用同一块底板 -->
+  <aside class="archive-inline" aria-label="卡池与归档">
+    <section class="rail-pools" aria-labelledby="poolHeading">
+      <div class="rail-heading"><strong id="poolHeading">卡池追踪</strong><span>版本剩余 · <span id="versionCycleDays"></span> 天基准</span></div>
+      <div class="pool-key"><span>角色</span><span>武器</span><span>外环 · 剩余天数</span></div>
+      <div id="poolList"></div>
+    </section>
+    <section class="archive-block" aria-labelledby="archiveHeading">
+      <div class="rail-heading"><strong id="archiveHeading">近三日归档</strong><span>JST 05:00</span></div>
+      <div class="matrix-wrap"><div class="matrix" id="history"></div></div>
+    </section>
+  </aside>
+
+  <footer class="hud-bl">
+    <div class="global-actions">
+      <button id="settingsButton" class="btn-solid" title="系统与游戏配置">设置</button>
+      <button id="exitButton" class="danger">退出</button>
+    </div>
+
+    <span class="note">JST &nbsp; / &nbsp; 每日 05:00 刷新</span>
+  </footer>
+
+  <footer class="hud-br">
+    <details class="daily-tools"><summary>归档与批量操作　＋</summary>
+    <div class="batch">
+      <button onclick="manualClearDaily()">清空日常</button>
+      <button class="secondary" onclick="manualClearWeekly()">清空周常</button>
+      <button class="secondary" onclick="recordLastWeekNow()">补录上周周常</button>
+      <button class="secondary" onclick="recordTodayNow()">记录今天并清空</button>
+      <button class="danger" onclick="resetEverything()">重置本终端</button>
+    </div>
+    </details>
+    <div class="hud-br-status">
+      <span id="saveStatus" role="status">正在读取…</span>
+      <span class="rh-label">POWERED BY RHINE LAB ▬</span>
+    </div>
+  </footer>
+
+</main>
+<div id="time-intercept" hidden aria-hidden="true">
+  <div class="ta-signal">
+    <div class="ta-breaks"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="ta-tag"><b>03</b> TIME ARCHIVE <span> / INTERNAL</span></div>
+    <div class="ta-readout">
+      <div class="ta-meta"><span>RHINE LAB　/　ACCESS CONTROL</span><b>03</b></div>
+      <strong class="ta-command"></strong>
+      <div class="ta-code"><span></span><b></b></div>
+      <div class="ta-meter"></div>
+      <div class="ta-caption">保持长按以覆写　 /　 松开取消</div>
+    </div>
+  </div>
+  <div class="ta-black">
+    <div class="ta-mark"><b>RHINE LAB</b><small>PERSONAL TERMINAL</small>ANALYSIS OS</div>
+    <div class="ta-target">
+      <svg viewBox="0 0 320 320" fill="none" stroke="currentColor">
+        <g class="ta-orbit">
+          <circle cx="160" cy="160" r="148" stroke-dasharray="206 10 67 28 125 29" />
+          <path d="M160 4v16m0 280v16M4 160h16m280 0h16"/>
+          <circle cx="160" cy="160" r="137" stroke-dasharray="1 13.35" opacity=".5"/>
+        </g>
+        <g class="ta-fix">
+          <circle cx="160" cy="160" r="86" stroke-dasharray="174 96" stroke-dashoffset="-48"/>
+          <g fill="#ff7916" stroke="none"><circle cx="86" cy="204" r="4"/><circle cx="234" cy="116" r="4"/></g>
+        </g>
+      </svg>
+      <div>TIME ARCHIVE　 /　 03</div>
+    </div>
+    <div class="ta-lock">ACCESS GRANTED</div>
+    <div class="ta-index">ARCHIVE ARRAY　 /　 05 × 48　<b></b></div>
+  </div>
+</div>
+
+<!-- 设置弹窗 -->
+<dialog id="settingsDialog" aria-labelledby="configTitle">
+  <div class="settings-head">
+    <div>
+      <span class="rh-kicker">RHINE LAB</span> <span class="config-code">SYSTEM CONFIGURATION</span>
+      <h3 id="configTitle">终端设置<span>.</span></h3>
+    </div>
+    <div class="config-register" aria-hidden="true"></div>
+    <button id="closeSettings" class="secondary">关闭　×</button>
+  </div>
+  <nav class="config-nav" aria-label="设置分区">
+    <button data-panel="general" data-n="01" aria-pressed="true">常规</button>
+    <button data-panel="games" data-n="02" aria-pressed="false">游戏管理</button>
+    <button data-panel="services" data-n="03" aria-pressed="false">后台服务</button>
+    <button data-panel="storage" data-n="04" aria-pressed="false">数据管理</button>
+  </nav>
+  <section id="general" class="config-panel">
+    <label class="config-line"><span>点击窗口 × 时<small>左下「退出」和托盘「完全退出」始终保存并退出。</small></span>
+      <select id="exitOnClose" data-option disabled><option value="tray">缩到托盘</option><option value="exit">完全退出</option></select>
+    </label>
+    <label class="config-line"><span>开机自启动<small>登录 Windows 后自动启动终端。</small></span><input type="checkbox" id="startup" data-option disabled></label>
+    <label class="config-line"><span>自启时收进托盘<small>自动启动时跳过动画，手动打开时照常显示窗口。</small></span><input type="checkbox" id="trayLogin" data-option disabled></label>
+    <label class="config-line"><span>播放开机动画<small>下次启动时生效。</small></span><input type="checkbox" id="animation" data-option disabled></label>
+  </section>
+  <section id="gamesConfig" class="config-panel" hidden>
+    <p class="sub">本程序默认最多接入 <strong>6 款游戏</strong>，超过 6 款未作任何适配。</p>
+
+    <div class="config-workspace">
+      <aside><div id="gameIndex" aria-label="游戏索引"></div>
+        <button id="addGame">＋ 添加游戏</button>
+      </aside>
+      <div id="settingsGames"></div>
+    </div>
+  </section>
+  <section id="services" class="config-panel" hidden>
+    <h4>01　自动计时与打卡</h4>
+    <label class="config-line"><span>终端托管计时器<small id="watchStatus">等待连接</small></span><input type="checkbox" data-option id="watcher" disabled></label>
+    <p id="legacyNotice" class="sub" hidden>检测到独立启动项。先开启终端自启，再确认接管。当前计时进程会继续运行至退出。</p>
+    <div class="config-line"><span>Steam 时长同步<small>托管时每分钟更新本地快照。</small></span><output id="steamStatus">暂无快照</output></div>
+    <h4>02　外部连接</h4>
+    <label class="config-line"><span>允许 AI 操作 <small id="assistantStatus" role="status">正在检查连接设置…</small></span>
+      <input id="assistantEnabled" type="checkbox"></label>
+    <p class="sub">AI 可查看和更新记录、记账及启动游戏。托管打卡独立运行。</p>
+  </section>
+  <section id="storage" class="config-panel" hidden>
+    <h4>01　存储位置</h4>
+    <div class="config-line"><span>数据目录<small id="dataDirectory"></small></span><button class="secondary" data-storage="open">打开目录</button></div>
+    <div class="config-line"><span>更改保存位置<small>复制到空目录，保存退出后生效。原目录保留。</small></span><button class="secondary" data-storage="move">选择目录</button></div>
+    <h4>02　完整存档</h4>
+    <div class="config-line"><span>存档备份<small>包含游戏、账本、时长、规则和设置。备份前会结束当前计时段。</small></span><button class="secondary" data-storage="backup">立即备份</button></div>
+    <div class="config-line"><span>完整存档<small>导入可信备份到新目录，保留当前存档。</small></span><div class="config-actions"><button class="secondary" data-storage="import">导入</button><button class="secondary" data-storage="export">导出</button></div></div>
+    <h4 class="caution">03　日常记录 · 导入将覆盖当前游戏配置与日常记录</h4>
+    <div class="config-line"><span>日常记录<small>兼容原有 JSON 文件，不含账本和计时时长。</small></span>
+      <div class="config-actions">
+        <button id="importButton" class="secondary">导入 JSON</button>
+        <button id="exportButton" class="secondary">导出 JSON</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+    </div>
+  </section>
+  <div class="settings-footer">
+    <span id="settingsStatus" role="status"></span>
+    <button id="discardGames" class="secondary" hidden>撤销修改</button>
+    <button id="saveGames" hidden>保存游戏配置</button>
+  </div>
+</dialog>
+
+<div id="notice" role="status" hidden></div>
+
+<section id="boot-screen" hidden aria-label="个人终端启动">
+  <div class="boot-power"></div>
+  <div class="boot-index">ARCHIVE OS　<span>02.00</span></div>
+  <div class="boot-dial" aria-hidden="true">
+    <svg viewBox="-200 -200 400 400" fill="none" stroke="currentColor">
+      <circle r="178" opacity=".27" stroke-dasharray="1 5"/>
+      <circle r="150" opacity=".45"/>
+      <circle class="boot-ticks" r="150" pathLength="240" stroke-width="8" stroke-dasharray=".22 .78"/>
+      <g transform="rotate(-45)">
+        <path class="boot-datum" d="M84 0H191M184 -4v8M90 -3v6"/>
+        <path class="boot-contact" d="M97 0H165M174 -4v8M181 -4v8" stroke="#ee6900" stroke-width="1.6"/>
+      </g>
+      <g id="boot-track"><circle r="165" stroke-dasharray="402 34 209 392"/>
+        <circle cx="165" r="4.6" fill="#ff7800" stroke="none"/></g>
+      <g id="boot-inner"><circle r="97" stroke-dasharray="221 40 97 252"/>
+        <circle cx="97" r="4.6" fill="#ff7800" stroke="none"/></g>
+      <path d="M-192 0h26M166 0h26M0-192v26M0 166v26"/>
+      <g class="boot-mark" stroke="none" fill="currentColor">
+        <!-- The lower strand narrows as it rolls behind the crossing. -->
+        <path d="M-52 0C-52-27-27-31-9-14L18 10C32 23 46 16 46 0C46-18 31-22 18-10L-9 14C-27 31-52 27-52 0Z
+          M-43 0C-43 17-30 21-16 9L10-15C30-33 52-24 52 0C52 24 30 33 10 15L-16-9C-30-21-43-17-43 0Z" fill-rule="evenodd"/>
+        <path d="M-13 12L13-12" stroke="#f9f8f4" stroke-width="14"/>
+        <path d="M-16 9L10-15L18-10L-9 14Z"/>
+      </g>
+    </svg>
+  </div>
+  <div class="boot-result" role="status"><b id="boot-status"></b><span id="boot-desc"></span></div>
+  <footer><span id="boot-phase"></span><button type="button" id="boot-skip">ESC　/　跳过</button></footer>
+</section>
+<script>
+  if (!window.rhineSkipBoot && !new URLSearchParams(location.search).has('noboot')) {
+    document.documentElement.dataset.startup='power';
+    document.getElementById('rhine-shell').inert=true;
+    document.getElementById('boot-screen').hidden=false;
+  } else document.querySelector('.daily-caption').hidden=false;
+</script>
+<script src="rhine-boot.js" defer></script>
+<script src="rhine-settings.js" defer></script>
+<script src="app.js" defer></script>
+<script src="rhine-audio.js" defer></script>
+<script src="rhine-orbit.js" defer></script>
+<script src="rhine-motif.js" defer></script>
+<script src="rhine-rotate.js" defer></script>
+<script src="rhine-pages.js" defer></script>
+<script src="rhine-access.js" defer></script>
+<script>
+/* 音效总开关：状态落盘在宿主 dataDir/prefs.json（换端口、重启、清浏览器数据都不丢）；
+   只有脱离宿主直接开页面时才退回 localStorage。
+   读取 window.dispatchEvent('rhine:audio', {detail:{on}}) / html[data-audio] */
+(function(){
+  var KEY='rhine.audio';
+  var HOSTED = location.hostname==='127.0.0.1' || location.hostname==='app.local';
+  var TOKEN = location.pathname.split('/').filter(Boolean)[0] || '';
+  var toggles = Array.prototype.slice.call(document.querySelectorAll('[data-audio-toggle]'));
+  if(!toggles.length) return;
+  var stateLabel = document.getElementById('audioState');
+
+  function paint(on){
+    toggles.forEach(function(btn){
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-checked', on?'true':'false');
+      // 文字型控件（时长页/账本页的紧凑开关）同步文案；图形式（日常页）只改状态
+      var text = (btn.textContent || '').trim();
+      if(text.indexOf('AUDIO') === 0) btn.textContent = on?'AUDIO: ON':'AUDIO: OFF';
+    });
+    if(stateLabel) stateLabel.textContent = on?'ON':'OFF';
+  }
+  function apply(on, persist){
+    paint(on);
+    document.documentElement.setAttribute('data-audio', on?'on':'off');
+    if(persist) save(on?'1':'0');
+    window.dispatchEvent(new CustomEvent('rhine:audio',{detail:{on:on}}));
+    try{localStorage.setItem('rhine.audio', on?'1':'0');}catch(e){}   // 异常页跨文档读不到 prefs，靠这个同步
+  }
+  function save(value){
+    try{ localStorage.setItem(KEY, value); }catch(e){}
+    if(!HOSTED) return;
+    fetch('api/prefs',{method:'POST',headers:{'Content-Type':'application/json','X-Desktop-Token':TOKEN},body:JSON.stringify({key:KEY,value:value})}).catch(function(){});
+  }
+  function load(){
+    if(!HOSTED){ try{ return Promise.resolve(localStorage.getItem(KEY)); }catch(e){ return Promise.resolve(null); } }
+    return fetch('api/prefs',{headers:{'X-Desktop-Token':TOKEN}})
+      .then(function(r){ return r.json(); })
+      .then(function(d){ var p=(d&&d.prefs)||{}; return Object.prototype.hasOwnProperty.call(p,KEY)? String(p[KEY]) : null; })
+      .catch(function(){ try{ return localStorage.getItem(KEY); }catch(e){ return null; } });
+  }
+  toggles.forEach(function(btn){
+    // 三页共用同一个状态源：任意一页切换，其余两页的开关、WebAudio 与 prefs 同步
+    btn.addEventListener('click', function(){ apply(!btn.classList.contains('is-on'), true); });
+  });
+  load().then(function(v){
+    apply(v===null || v===undefined ? true : v==='1', false);
+  });
+})();
+</script>
+</body>
+</html>

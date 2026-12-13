@@ -1,0 +1,254 @@
+'use strict';
+
+// Only editable fields belong to the draft. Daily flags, counters and receipts
+// are maintained by the running terminal, even while the dialog is open.
+function gameFields({id,name,launchPath,processName,watchMode,dailySeconds}) {
+  return {id,name,launchPath,processName,watchMode,dailySeconds};
+}
+
+function gameProjection(draft) {
+  const additions = new Map(draft.filter(g=>!gameById(g.id)).map(g=>[g.id,newGame()]));
+  return live => {
+    const result = {...live};
+    const indices = new Map(live.games.map((g,i)=>[g.id,i]));
+    result.games = draft.map(g=>({...(live.games[indices.get(g.id)] ?? additions.get(g.id)), ...g}));
+    for (const field of ['history','weeklyHistory']) {
+      result[field] = draft.length ? Object.fromEntries(Object.entries(live[field]).map(([key,row])=>
+        [key, draft.map(g=>row[indices.get(g.id)] ?? null)])) : {};
+    }
+    return result;
+  };
+}
+
+function setupGameEditor(dialog, setBusy) {
+  const by = id=>document.getElementById(id);
+  const list = by('gameIndex'), editor = by('settingsGames'), status = by('settingsStatus');
+  const commit = by('saveGames'), discard = by('discardGames');
+  let draft, selected, baseline;
+  const dirty = ()=>JSON.stringify(draft)!==baseline;
+  const number = i=>String(i+1).padStart(2,'0');
+  function feedback(text) {
+    const changed = dirty();
+    dialog.toggleAttribute('data-dirty',changed);
+    discard.hidden = commit.hidden = !changed;
+    status.textContent = text || (changed ? '游戏配置尚未保存' : '已保存');
+  }
+  function renderIndex() {
+    list.replaceChildren(...draft.map((game,i)=>{
+      const btn = document.createElement('button');
+      btn.setAttribute('aria-pressed',String(game.id===selected));
+      btn.innerHTML = '<span>'+number(i)+'</span><b></b>';
+      btn.querySelector('b').textContent = game.name || '未命名';
+      btn.title = game.name;
+      btn.onclick = ()=>{
+        select(game.id);
+        list.children[i].focus({preventScroll:true});
+      };
+      return btn;
+    }));
+  }
+  function select(id) {
+    selected = id;
+    renderIndex();
+    const index = draft.findIndex(g=>g.id===id), game = draft[index];
+    if (!game) {
+      editor.textContent = '暂无游戏。点击「添加游戏」建立档案。';
+      return;
+    }
+    editor.innerHTML = `<div class="settings-game">
+      <div class="config-section"><b>档案 ${number(index)}</b><span>GAME PROFILE</span></div>
+      <label>游戏名称<input class="setting-name" type="text"></label>
+      <label>启动位置<span class="path-field"><input class="setting-path" type="text" placeholder=".exe、.lnk 或 Steam 链接"><button class="browse secondary" type="button">浏览</button></span></label>
+      <div class="config-section"><b>进程与计时</b><span>WATCHER</span></div>
+      <div class="watch-rule">
+        <label>游戏进程名<input class="process-name" type="text" placeholder="内置规则或 Game.exe" maxlength="255"></label>
+        <label>计时规则<select class="watch-mode"><option value="auto">计时并打卡</option><option value="time">仅计时</option><option value="off">关闭</option></select></label>
+        <label>打卡阈值（秒）<input class="daily-seconds" type="number" min="1" max="86400" step="1"></label>
+      </div>
+      <div class="rule-tail"><span>进程名留空沿用内置规则。<br>计时器下次启动时读取新规则。</span>
+      <button type="button" class="delete">删除游戏</button></div>
+    </div>`;
+    const [name, path, exe, mode, seconds] = editor.querySelectorAll('input,select');
+    name.value = game.name;
+    path.value = game.launchPath;
+    exe.value = game.processName;
+    mode.value = game.watchMode;
+    seconds.value = game.dailySeconds;
+    seconds.disabled = mode.value!=='auto';
+    function update() {
+      game.name = name.value;
+      game.launchPath = path.value.trim().replace(/^"|"$/g,'');
+      game.processName = exe.value.trim();
+      game.watchMode = mode.value;
+      seconds.disabled = mode.value!=='auto';
+      if (seconds.disabled && (!seconds.value || !seconds.validity.valid)) seconds.value = '120';
+      game.dailySeconds = seconds.value ? Number(seconds.value) : null;
+      const btn = list.children[index];
+      btn.title = game.name;
+      btn.querySelector('b').textContent = game.name || '未命名';
+      feedback();
+    }
+    editor.oninput = update;
+    editor.onchange = update;
+    editor.querySelector('.browse').onclick = async()=>{
+      if (!DESKTOP) return notify('浏览程序需要桌面版，请手动填写路径。');
+      setBusy(true);
+      status.textContent='正在选择程序…';
+      try {
+        const result=await api('browse',{});
+        if (result.path) { path.value=result.path; update(); }
+        else feedback();
+      } catch(error) { feedback(error.message); }
+      finally { setBusy(false); }
+    };
+    editor.querySelector('.delete').onclick = ()=>{
+      if (!confirm('确定从配置中删除「'+game.name+'」？保存后会删除它的日常、周常历史、月卡、抽卡记录和启动路径。')) return;
+      draft.splice(index,1);
+      select((draft[index] || draft[index-1])?.id);
+      feedback();
+    };
+    editor.scrollTop=0;
+    list.children[index].scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  function reset() {
+    draft = state.games.map(gameFields);
+    baseline = JSON.stringify(draft);
+    select(draft.some(g=>g.id===selected) ? selected : draft[0]?.id);
+    feedback();
+  }
+  dialog.addEventListener('games-replaced',reset);
+  by('addGame').onclick=()=>{
+    draft.push(gameFields(newGame()));
+    select(draft.at(-1).id);
+    feedback();
+    editor.querySelector('.setting-name').select();
+  };
+  discard.onclick=reset;
+  commit.onclick=async()=>{
+    if (!dirty()) return;
+    const games = draft.map(g=>({...g,name:g.name.trim()}));
+    for (const game of games) {
+      const exe = game.processName;
+      const invalid = !game.name ? ['.setting-name','请填写游戏名称'] :
+        exe && (!/^[^\\/:*?"<>|]+\.exe$/i.test(exe) || /^(launcher|hoyoplay)\.exe$/i.test(exe)) ?
+          ['.process-name','请填写游戏本体的进程名，例如 Game.exe'] :
+        exe && games.some(g=>g!==game && g.processName.toLowerCase()===exe.toLowerCase()) ?
+          ['.process-name','这个进程已分配给其他游戏'] :
+        !Number.isInteger(game.dailySeconds) || game.dailySeconds<1 || game.dailySeconds>86400 ?
+          ['.daily-seconds','打卡阈值请输入 1 至 86400 之间的整数'] : null;
+      if (invalid) {
+        select(game.id);
+        editor.querySelector(invalid[0]).focus();
+        feedback(invalid[1]);
+        return;
+      }
+    }
+    setBusy(true);
+    feedback('正在保存游戏配置…');
+    try {
+      await enqueueSave(gameProjection(games));
+      reset();
+    } catch (error) { feedback('保存失败，草稿已保留。'+error.message); }
+    finally { setBusy(false); }
+  };
+  return {reset,dirty,feedback};
+}
+
+function setupTerminalSettings(dialog) {
+  const by = id => document.getElementById(id);
+  const status = by('settingsStatus');
+  const tabs = [...dialog.querySelectorAll('[data-panel]')];
+  const controls = [...dialog.querySelectorAll('[data-option],[data-storage]')];
+  let current, busy = false, generation = 0, refresh;
+  function setBusy(value) {
+    busy = value;
+    generation++;
+    dialog.toggleAttribute('data-busy',value);
+    for (const el of dialog.querySelectorAll('.config-panel,.config-nav,.settings-footer button')) el.inert=value;
+    display();
+  }
+  const editor = setupGameEditor(dialog,setBusy);
+  function switchTab(tab) {
+    if (busy) return;
+    if (editor.dirty() && tab.dataset.panel!=='games') {
+      editor.feedback('请先保存或撤销游戏配置');
+      return;
+    }
+    for (const item of tabs) item.setAttribute('aria-pressed', String(tab === item));
+    for (const panel of dialog.querySelectorAll('.config-panel'))
+      panel.hidden = panel.id !== (tab.dataset.panel === 'games' ? 'gamesConfig' : tab.dataset.panel);
+    if (!editor.dirty()) status.textContent = tab.dataset.panel==='games' ? '已保存' :
+      tab.dataset.panel==='storage' ? '导入前建议先备份存档' : '修改后自动保存';
+    dialog.querySelector('.config-panel:not([hidden])').scrollTop=0;
+  }
+  for (const tab of tabs) tab.onclick = () => switchTab(tab);
+  function display() {
+    for (const input of controls) input.disabled = busy || !current;
+    by('closeSettings').disabled = busy;
+    if (!current) return;
+    const {options, startup, canRegister, legacy, directory, service, steam} = current;
+    by('exitOnClose').value = options.exitOnClose ? 'exit' : 'tray';
+    for (const id of ['trayLogin','animation','watcher']) by(id).checked = !!options[id];
+    by('startup').checked = startup;
+    by('startup').disabled = busy || !canRegister;
+    by('trayLogin').disabled = busy || !startup;
+    by('legacyNotice').hidden = !legacy;
+    by('watchStatus').textContent = service;
+    by('steamStatus').textContent = steam || '暂无快照';
+    by('dataDirectory').textContent = directory;
+    if (!canRegister && !by('general').hidden) status.textContent = '无法管理登录启动项，请检查权限或同名启动项。';
+  }
+  async function load() {
+    if (busy || !DESKTOP) return;
+    const ticket = ++generation;
+    try {
+      const result = await api('terminal');
+      if (ticket !== generation) return;
+      if (!result.options) throw new Error('请完全退出后启动新版终端');
+      current = result;
+      display();
+    } catch (error) {
+      if (ticket === generation && !editor.dirty()) status.textContent = '无法读取终端设置。' + error.message;
+    }
+  }
+  by('settingsButton').onclick = () => {
+    editor.reset();
+    switchTab(tabs[0]);
+    display();
+    dialog.showModal();
+    if (!DESKTOP) status.textContent = '请在桌面终端中管理系统设置。';
+    else load();
+    refresh = setInterval(() => { if (!by('services').hidden) load(); }, 5000);
+  };
+  const canClose = ()=>!busy && (!editor.dirty() || confirm('游戏配置尚未保存。放弃本次修改并关闭？'));
+  by('closeSettings').onclick=()=>{ if (canClose()) dialog.close(); };
+  dialog.addEventListener('cancel', event => { if (!canClose()) event.preventDefault(); });
+  dialog.addEventListener('close', () => { clearInterval(refresh); generation++; });
+  for (const input of controls) {
+    input.addEventListener(input.dataset.storage ? 'click' : 'change', async () => {
+      if (busy || !current) return;
+      let key = input.id;
+      const value = key === 'exitOnClose' ? input.value === 'exit' : input.checked;
+      if (key === 'watcher' && value && current.legacy) {
+        if (!current.startup) { display(); status.textContent = '请先在常规中开启登录自启。'; return; }
+        if (!confirm('由终端接管计时？将移除本项目的 AutoDailyWatch 登录启动项，独立进程退出后自动接管。')) { display(); return; }
+        key = 'takeover';
+      }
+      setBusy(true);
+      status.textContent = '正在处理…';
+      try {
+        if (input.dataset.storage) {
+          await flushAssistantSave();
+          await window.RhineLedger?.flushPending();
+          const result = await api('storage', {action:input.dataset.storage});
+          status.textContent = result.message;
+        } else {
+          if (key === 'watcher' || key === 'takeover') await flushAssistantSave();
+          current = await api('terminal', {key,value});
+          status.textContent = '设置已保存';
+        }
+      } catch (error) { status.textContent = error.message; }
+      finally { setBusy(false); }
+    });
+  }
+}

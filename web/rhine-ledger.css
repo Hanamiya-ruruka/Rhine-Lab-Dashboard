@@ -1,0 +1,297 @@
+/* Shared daily header, ledger work area and inspection sheet. */
+#rhine-shell[data-shared-stage][data-daily-off] > :is(.hud-tl,.hud-tr) {opacity:1;visibility:visible}
+#rhine-shell[data-daily-off] .telemetry-vertical {visibility:hidden}
+#rhine-shell[data-shared-stage] #brandTitle {animation:led-in .32s var(--ease)}
+#ui-ledger {
+  --paper:#f6f5f0;--ink:#1e1e1c;--mute:#615f59;--line:#29282132;--orange:#ff7b00;
+  --sheet:#fffefa;--edge:var(--da-margin);--rail:var(--da-rail);
+  position:fixed;inset:0;z-index:5;color:var(--ink);font:14px var(--cjk);font-variant-numeric:tabular-nums;
+  pointer-events:none;user-select:none;
+}
+#ui-ledger [hidden] {display:none!important}
+#ui-ledger[data-visible] > :is(aside,button,.led-tools,.led-stream,.led-metrics,#led-drawerBackdrop) {pointer-events:auto}
+#ui-ledger button {font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;text-align:left}
+#ui-ledger button:focus-visible {outline:2px solid #ad5000;outline-offset:-2px}
+#ui-ledger :is(small,time,.led-code) {font:11px var(--mono);letter-spacing:.045em;color:var(--mute)}
+#ui-ledger :where(.led-index,.led-side,#led-drawerBackdrop) {
+  position:absolute;top:var(--da-top);bottom:var(--da-bottom);width:var(--rail);
+  display:flex;flex-direction:column;min-height:0;
+}
+#ui-ledger :is(.led-index,.led-tools) {left:var(--edge)}
+#ui-ledger :is(.led-side,#led-drawerBackdrop) {right:var(--edge)}
+#ui-ledger :is(.led-side,.led-index,.led-stream) {transition:translate .45s var(--ease)}
+#ui-ledger:not([data-visible]) .led-index {translate:-14px 0}
+#ui-ledger:not([data-visible]) .led-side {translate:14px 0}
+#ui-ledger:not([data-visible]) .led-stream {translate:0 10px}
+#ui-ledger .led-metrics {
+  position:absolute;top:clamp(20px,4vh,60px);left:50%;transform:translateX(-50%);
+  width:clamp(410px,34vw,820px);display:grid;grid-template-columns:repeat(3,1fr);gap:5%;
+}
+#led-metrics button {display:grid;gap:6px;min-width:0}
+#led-metrics b {font:600 clamp(20px,1.65vw,40px)/1 Arial;letter-spacing:-.04em;overflow-wrap:anywhere}
+#led-metrics b.long-amount {font-size:clamp(14px,1.17vw,30px)}
+#led-metrics i,.led-break i {display:block;height:4px;background:linear-gradient(90deg,var(--tone) var(--pct),#2222 var(--pct))}
+#led-metrics i {mask:repeating-linear-gradient(90deg,#000 0 4%,transparent 4% 5%)}
+#led-metrics button:hover b {text-decoration:underline;text-decoration-color:var(--orange)}
+#led-metrics button[aria-pressed=true] span {text-decoration:underline 2px var(--orange);text-underline-offset:3px}
+#ui-ledger .led-heading,#ui-ledger #led-expand,.led-time,.led-detail-head,.led-break div {
+  display:flex;align-items:center;justify-content:space-between;gap:6px
+}
+.led-heading {height:36px;flex:none;font-size:13px}
+#ui-ledger :is(.cat-tabs,.period-pills) {display:flex;border-bottom:1px solid var(--ink);flex:none}
+#ui-ledger :is(.cat-tabs,.period-pills) button {
+  flex:1;height:clamp(34px,4.4vh,54px);font-size:clamp(12px,.9vw,17px);text-align:center;font-weight:600;white-space:nowrap
+}
+#ui-ledger button:is(.active,.led-black),#ui-ledger .cat-tabs button:hover,#ui-ledger .period-pills button:hover {background:var(--ink);color:white}
+#ui-ledger :is(#led-games,#led-panel,#led-rows,.entry-drawer) {overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;min-height:0}
+#led-games {padding-right:7px}
+#ui-ledger .game-item {
+  width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;
+  min-height:clamp(66px,9vh,114px);padding:10px 12px 10px 4px;margin-bottom:4px;
+  background:#ffffff52;border-top:1px solid white;border-bottom:var(--da-rule);transition:translate .25s,background .22s;
+}
+#ui-ledger .game-item:hover {translate:6px 0;background:#fffefa}
+#ui-ledger .game-item[aria-pressed=true] {background:var(--ink);color:white}
+#ui-ledger .game-item[aria-pressed=true] :is(small,em) {color:#d8d5cd}
+.game-item em {font:400 clamp(24px,2vw,46px) Arial;color:#918e85;letter-spacing:-.06em}
+#ui-ledger .game-item strong {font-size:clamp(15px,1.05vw,22px);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.game-item small {display:block;margin-top:5px}
+.led-samples {display:flex;gap:3px;align-items:center}
+.led-samples i {width:6px;height:26px;transform:skewY(-22deg);background:linear-gradient(115deg,#fff,#c9bbaa);border:1px solid #a0988980}
+.led-samples i.B {background:linear-gradient(115deg,#a9aca9,#494e4c);border-color:#5556}
+#led-panel {flex:1}
+#led-axis {position:fixed;pointer-events:none;font:600 clamp(12px,.85vw,17px) var(--cjk)}
+#led-axis:not([style]) {visibility:hidden}
+#led-axis > * {position:absolute;white-space:nowrap;display:flex;gap:7px;align-items:center}
+#led-axis .led-samples i {height:17px;width:8px}
+#led-axis .inactive {color:var(--mute);font-weight:400}
+#led-axis .inactive i {background:transparent;border:1px dashed #948f85}
+#led-keyA {top:0;left:0}
+#led-keyB {bottom:0;right:0}
+#led-axis time {background:var(--paper);padding:2px 5px;z-index:1}
+#led-start {bottom:0;left:0;border-left:1px solid}
+#led-end {top:0;right:0;border-right:1px solid}
+#led-marks {position:fixed;inset:0;width:100%;height:100%;pointer-events:none;visibility:hidden;fill:#22221f;stroke:white;stroke-width:1.5}
+#led-marks path {stroke:#232320;stroke-width:2;filter:drop-shadow(1px 0 0 white)}
+#ui-ledger:has(#led-drawerBackdrop:not([hidden])) #led-marks {display:none}
+@keyframes led-in {from{opacity:0;transform:translateX(12px)}}
+.led-analysis,.led-detail,.entry-drawer {animation:led-in .36s var(--ease)}
+#ui-ledger .led-stream:has(.expanded) {background:var(--paper);box-shadow:0 10px 25px #372e211a}
+#ui-ledger .led-stream:has(.expanded) .led-time {display:none}
+#ui-ledger:has(#led-drawerBackdrop:not([hidden])) .led-stream .led-time {display:flex}
+#ui-ledger:has(#led-drawerBackdrop:not([hidden])) #led-rows.expanded {max-height:60px}
+#ui-ledger .led-record .led-delete.is-confirming {min-width:44px}
+#ui-ledger .led-detail > .led-receipt {width:100%;border-bottom:var(--da-rule)}
+#ui-ledger .led-detail .led-total {font-variant-numeric:tabular-nums}
+#ui-ledger .led-receipt:hover {background:#f0eee7}
+#ui-ledger .game-item[aria-pressed=true] .led-samples i.B {border-color:#bbb}
+.led-dial {width:min(81%,26vh);aspect-ratio:1;margin:clamp(8px,2vh,26px) auto;position:relative;display:grid;place-items:center}
+.led-dial svg {position:absolute;width:100%;height:100%;overflow:visible}
+.led-dial circle[data-part] {cursor:pointer;transition:stroke-width .2s}
+.led-dial circle[data-part]:hover {stroke-width:17}
+.led-dial div {text-align:center;max-width:68%;overflow-wrap:anywhere}
+.led-dial b {display:block;font:600 clamp(17px,1.38vw,32px) Arial;letter-spacing:-.045em}
+.led-dial b.long-amount {font-size:clamp(12px,.93vw,21px)}
+#ui-ledger .led-break {width:100%;padding:clamp(6px,1.15vh,17px) 6px;border-top:var(--da-rule)}
+.led-break div {margin-bottom:6px;font-size:13px;flex-wrap:wrap}
+.led-break b {margin-left:auto;font:600 13px var(--mono)}
+.led-break small {min-width:36px;text-align:right}
+#ui-ledger :is(.led-break,.led-receipt,.led-line):hover {background:#fff}
+#ui-ledger .led-break[aria-pressed=true] {background:#e4e1d8}
+.led-detail,.entry-drawer {background:var(--sheet);box-shadow:0 10px 24px -18px #412d1855;border:1px solid var(--line)}
+.led-detail-head {position:sticky;top:0;z-index:1;padding:12px;background:var(--ink);color:white;font:12px var(--mono);flex-wrap:wrap}
+.led-bucket-date {padding:14px 14px 5px;font:13px/1.7 var(--mono)}
+#ui-ledger .led-detail-head button {padding:4px 6px}
+.led-detail h2 {font-size:22px;margin:18px 14px 4px;overflow-wrap:anywhere}
+.led-detail .led-total {font:500 30px Arial;letter-spacing:-.04em;padding:0 14px 14px;overflow-wrap:anywhere}
+.led-record {display:flex;border-top:var(--da-rule);align-items:center;padding-right:6px}
+.led-actions {display:grid;justify-items:stretch}
+#ui-ledger .led-edit {padding:6px;font-size:12px;text-align:center;color:var(--mute)}
+#ui-ledger .led-edit:hover {background:var(--ink);color:white}
+#led-panel {scroll-padding-top:56px}
+#ui-ledger .led-record .led-receipt {grid-template-columns:minmax(0,1fr);gap:3px}
+#ui-ledger .led-record .led-receipt b {font-size:16px}
+#ui-ledger .led-receipt {padding:12px;flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;font-size:13px;white-space:normal;overflow-wrap:anywhere}
+.led-receipt span {grid-column:1/-1}
+#ui-ledger .led-receipt[aria-pressed=true] {box-shadow:inset 3px 0 var(--orange);background:#efede6}
+#ui-ledger .led-delete {min-width:26px;min-height:28px;text-align:center}
+#ui-ledger .led-delete:disabled {cursor:wait;color:var(--mute);font-size:12px;opacity:1}
+#ui-ledger .led-delete.failed {color:#982d13;font-size:12px;padding:4px;white-space:pre-line;width:62px}
+#ui-ledger .led-delete:is(:hover,.is-confirming) {background:#ac291c;color:white}
+#ui-ledger .led-add {padding:12px;width:100%;border-top:var(--da-rule);font-weight:700}
+#ui-ledger .led-add:hover {background:var(--ink);color:white}
+
+#ui-ledger :where(.led-tools,.led-stream) {position:absolute;bottom:clamp(18px,3vh,46px)}
+.led-tools {display:flex;gap:14px;align-items:center}
+#ui-ledger .led-tools button {font-size:13px;font-weight:600;padding:10px 4px;border-bottom:1px solid}
+#ui-ledger #led-openDrawerBtn {
+  flex:none;width:100%;height:clamp(38px,4.8vh,60px);margin-top:clamp(8px,1.4vh,20px);
+  background:var(--ink);color:white;text-align:center;font-size:clamp(14px,1vw,20px);
+  font-weight:600;letter-spacing:.08em;transition:background .18s,color .18s
+}
+#ui-ledger #led-openDrawerBtn:hover {background:var(--orange);color:var(--ink)}
+#ui-ledger .led-stream {inset-inline:0;margin-inline:auto;width:min(45vw,calc(100vw - 2 * (var(--rail) + var(--edge)) - 40px));z-index:1}
+.led-time {font:11px var(--mono);color:var(--mute);margin-bottom:9px;justify-content:center}
+#led-edgeNote {position:absolute;bottom:100%;margin-bottom:6px;background:var(--sheet);border-inline-start:2px solid var(--orange);padding:4px 8px;color:#8a4100;font-size:12px}
+#led-edgeNote[data-end=end] {right:0;border-inline-start:0;border-inline-end:2px solid var(--orange)}
+#ui-ledger #led-expand {width:100%;font-size:12px;font-weight:600;border-top:1px solid;padding:7px 0}
+#led-rows {max-height:45vh;background:#faf9f5f7}
+.led-stream-row {display:flex;align-items:stretch;border-bottom:var(--da-rule)}
+#ui-ledger .led-locate {padding:5px 7px;min-width:70px;font:11px var(--mono);color:var(--mute);border-right:var(--da-rule)}
+#ui-ledger .led-locate:is(:hover,:focus-visible) {color:white;background:var(--ink)}
+#ui-ledger .led-line {display:grid;min-width:0;flex:1;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:5px 8px;font-size:12px;align-items:center}
+.led-line span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.led-empty {font-size:13px;padding:16px 6px;color:var(--mute)}
+#ui-ledger #led-drawerBackdrop {z-index:3;bottom:18px}
+#ui-ledger .entry-drawer {width:100%;padding:14px;display:flex;flex-direction:column;gap:14px}
+#ui-ledger .entry-actions {position:sticky;bottom:0;z-index:1;display:flex;gap:10px;padding-top:10px;background:var(--sheet);border-top:1px solid var(--line);box-shadow:0 14px var(--sheet)}
+.drawer-fields {display:grid;gap:12px;grid-template-columns:minmax(126px,1.15fr) minmax(0,1fr);column-gap:10px}
+.drawer-fields > * {grid-column:1/-1;min-width:0}
+.drawer-fields .field-group:nth-last-child(-n+2) {grid-column:auto}
+#ui-ledger .rh-label {font:11px var(--mono);color:var(--mute)}
+#ui-ledger input:not([type=radio]) {display:block;width:100%;min-width:0;margin-top:4px;background:#f4f2ec;color:var(--ink);border:0;border-bottom:1px solid #969186;padding:9px 6px;font:13px var(--cjk);color-scheme:light}
+#led-types {margin:0;padding:0;border:0;display:grid;grid-template-columns:26px 1fr 1.2fr;gap:4px;align-items:center}
+#led-types legend {padding:0 0 4px}
+#led-types .led-samples {display:flex;font:12px var(--mono)}
+#led-types .led-samples i {height:18px}
+#led-types label {position:relative;text-align:center;padding:7px 0;border:1px solid var(--line);font-size:12px;cursor:pointer}
+#led-types label:hover {background:#e7e5de}
+#led-types label:has(:checked) {background:var(--ink);color:white}
+#led-types label:has(:focus-visible) {outline:2px solid var(--orange)}
+#led-types input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
+#ui-ledger .entry-drawer button {padding:7px;border:1px solid var(--line);font-size:12px;text-align:center}
+#ui-ledger .entry-drawer button:hover {background:#e7e5de}
+#ui-ledger .entry-drawer .btn-orange {background:var(--orange);color:#171716;font-weight:700}
+#ui-ledger .entry-drawer .btn-orange:hover {background:var(--ink);color:white}
+#ui-ledger .entry-drawer .btn-orange.failed {color:white;background:#982d13}
+#ui-ledger .entry-drawer button:disabled {cursor:wait;opacity:.7}
+#led-preview {grid-row:2;border-left:2px solid var(--orange);background:#f6f2e9;padding:5px 7px;font:12px/1.5 var(--cjk);white-space:pre-line;overflow-wrap:anywhere}
+#led-subtagChips {margin-top:5px;display:flex;gap:5px}
+#led-guide {position:fixed;inset:0;width:100%;height:100%;fill:none;stroke:#292922;stroke-width:1;pointer-events:none;visibility:hidden}
+#led-guide circle {fill:#232320;stroke:white;stroke-width:1.5}
+#led-guide.draft path {stroke:var(--orange);stroke-dasharray:4 4;stroke-width:1.5}
+#led-guide.draft circle {fill:var(--orange)}
+#led-toast,#led-probe {position:fixed;z-index:8;pointer-events:none;background:var(--ink);color:white;padding:9px 13px;font-size:12px}
+#led-toast {top:15%;left:50%;transform:translateX(-50%);opacity:0;transition:opacity .2s}
+#led-toast.show {opacity:1}
+#led-probe {font:12px var(--mono);width:max-content;max-width:calc(100vw - 16px)}
+#rhine-shell[data-form=dna] #stageCenter {overflow:visible}
+@media(max-height:780px) {
+  .led-dial {width:min(74%,21vh);margin:6px auto}
+  #ui-ledger .led-break {padding-block:6px}
+  #ui-ledger .entry-drawer {gap:8px;padding:10px}
+  .drawer-fields {row-gap:6px}
+  #ui-ledger .entry-drawer input:not([type=radio]) {padding-block:6px;margin-top:2px}
+  #ui-ledger .entry-drawer #led-subtagChips button {padding:4px 7px}
+}
+@media(max-width:960px),(max-height:600px),(orientation:portrait) and (max-width:1300px) {
+  #ui-ledger {--workspace-top:clamp(340px,calc(34vh + 23vw),58vh);--edge:16px;--rail:calc(50% - 24px)}
+  #ui-ledger .led-metrics {width:calc(100% - 32px);gap:8px}
+  #led-metrics b {font-size:16px}
+  #led-axis {display:grid;grid-template-columns:1fr 1fr;gap:3px;top:calc(var(--workspace-top) - 54px)!important;left:16px!important;width:calc(100% - 32px)!important;height:auto!important}
+  #led-axis > * {position:static;justify-self:start}
+  #led-axis > :nth-child(even) {justify-self:end}
+  #led-axis .led-samples {display:flex}
+  #ui-ledger :is(.led-side,.led-index) {background:var(--paper)}
+  #ui-ledger .led-stream {width:calc(100% - 32px);bottom:58px;background:var(--paper);z-index:2}
+  #ui-ledger #led-expand {height:30px;padding:3px 0}
+  #ui-ledger .led-index .led-heading {display:none}
+  #ui-ledger .led-metrics {top:clamp(88px,13vh,140px)}
+  .led-dial {width:min(78%,16vh);margin-block:4px}
+  .led-dial b.long-amount {font-size:11px}
+  #led-panel {scroll-padding-top:44px}
+  #ui-ledger :is(.led-side,.led-index) {top:var(--workspace-top);bottom:94px}
+  #ui-ledger .led-heading {height:26px}
+  #ui-ledger .led-detail-head {padding:6px}
+  #ui-ledger .led-detail h2 {margin:6px 12px;font-size:16px}
+  #ui-ledger .led-detail .led-total {font-size:19px;padding-bottom:4px}
+  #ui-ledger .led-add {padding:6px 12px}
+  #led-rows:not(.expanded),.led-time {display:none}
+  #ui-ledger .led-tools {bottom:9px}
+  #ui-ledger #led-drawerBackdrop {top:10%;bottom:5%;width:min(360px,100% - 32px);background:none}
+  #ui-ledger .led-index {overflow:auto}
+  #ui-ledger #led-openDrawerBtn {height:32px;margin-top:4px;font-size:13px}
+  #ui-ledger .game-item {gap:4px;padding:6px;min-height:50px}
+  #ui-ledger .game-item em {font-size:17px}
+  #ui-ledger :is(.cat-tabs,.period-pills) button {font-size:11px}
+}
+@media(max-width:600px),(max-height:560px) {
+  #ui-ledger {--workspace-top:clamp(340px,46vh,460px)}
+  #ui-ledger .led-metrics {top:clamp(85px,15vh,132px)}
+  #ui-ledger .led-index .led-heading,.led-samples {display:none}
+  #ui-ledger .game-item {grid-template-columns:minmax(0,1fr)}
+  #ui-ledger .game-item em {display:none}
+  .led-break div {flex-wrap:wrap}
+  #ui-ledger .led-receipt {grid-template-columns:minmax(0,1fr);padding:6px}
+  #ui-ledger .led-detail .led-total {font-size:16px}
+  #led-metrics b.long-amount {font-size:12px}
+  #ui-ledger .led-line {grid-template-columns:1fr auto;gap:2px}
+  #ui-ledger .led-line time {grid-column:1/-1}
+}
+@media(prefers-reduced-motion:reduce) {
+  #ui-ledger *,#rhine-shell #brandTitle {animation:none!important;transition:none!important}
+}
+
+/* Existing time archive controls */
+.rhine-header-controls,
+.rhine-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.rhine-header-controls {
+  gap: var(--rhine-header-group-gap);
+}
+
+#ui-timed .header-right.rhine-header-right {
+  display: flex;
+  align-items: flex-end;
+}
+
+.rhine-header-actions {
+  gap: var(--rhine-header-control-gap);
+}
+
+#ui-timed .rhine-header-clock {
+  gap: var(--rhine-header-clock-gap);
+}
+
+#ui-timed .rhine-header-btn {
+  appearance: none;
+  box-sizing: border-box;
+  height: var(--rhine-header-control-height);
+  min-height: var(--rhine-header-control-height);
+  padding: 0 var(--rhine-header-control-padding-x);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #060607;
+  border: 1px solid var(--line, var(--hairline));
+  border-radius: 0;
+  color: var(--mute);
+  font-family: var(--mono);
+  font-size: var(--rhine-header-control-font);
+  font-weight: 700;
+  letter-spacing: var(--rhine-header-control-tracking);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+#ui-timed .rhine-header-btn:hover {
+  color: var(--orange-text, var(--orange));
+  border-color: var(--orange);
+}
+
+#ui-timed .rhine-header-btn:is(.is-on, :active) {
+  color: #060607;
+  background: var(--orange);
+  border-color: var(--orange);
+}
+
+#ui-timed .rhine-header-btn:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}

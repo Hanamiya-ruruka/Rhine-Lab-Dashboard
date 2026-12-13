@@ -1,0 +1,54 @@
+/* Power, calibration, assembly and release use one clock in rhine-boot.js. */
+#boot-screen {
+  position:fixed;inset:0;z-index:10000;cursor:pointer;overflow:hidden;
+  color:#191916;font:600 clamp(11px,.78vw,16px) var(--mono);letter-spacing:.09em;
+  --pad:clamp(20px,2vw,72px);--top:clamp(20px,4vh,60px);
+  --cx:50vw;--cy:48vh;--diameter:42vh;
+}
+#boot-screen[hidden] {display:none}
+.boot-power {position:absolute;inset:0;background:#080909}
+.boot-power::before {
+  content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 53% 44%,#fffefa,#f3f1ed 44%,#e4e1dc);
+  clip-path:inset(var(--crop-y,50%) var(--crop-x,50%));
+}
+#boot-screen :is(.boot-index,footer) {position:absolute;opacity:var(--chrome,0)}
+.boot-index {top:var(--top);right:var(--pad);padding-block:4px}
+.boot-index span {color:#696962}
+.boot-dial {position:absolute;left:var(--cx);top:var(--cy);translate:-50% -50%;width:var(--diameter);aspect-ratio:1;opacity:var(--dial,0)}
+.boot-dial svg {display:block;width:100%}
+.boot-mark {opacity:var(--mark,0);transform:scale(var(--mark-size,1))}
+.boot-ticks {opacity:var(--ticks,0)}
+.boot-datum {opacity:var(--datum,0)}
+.boot-contact {opacity:var(--contact,0)}
+.boot-result {position:absolute;top:calc(var(--cy) + var(--diameter) * .46);left:50%;translate:-50% 0;text-align:center;width:94%;opacity:var(--access,0)}
+.boot-result b {display:inline-block;background:#191916;color:white;padding:6px 12px;letter-spacing:.14em}
+.boot-result b::before {content:"";display:inline-block;width:7px;height:7px;background:#b8e435;margin-right:10px}
+.boot-result span {display:block;margin-top:10px;color:#565650}
+#boot-screen footer {left:var(--pad);right:var(--pad);bottom:var(--top);display:flex;justify-content:space-between;align-items:center;gap:12px}
+#boot-phase {display:flex;gap:10px;align-items:center}
+#boot-phase::before {content:"";width:20px;height:3px;background:#f9780b}
+#boot-skip {font:inherit;letter-spacing:inherit;background:none;border:0;color:inherit;cursor:pointer;padding:10px 0}
+/* The daily header owns the brand from power-on. Never fade a parent and its rows twice. */
+html:is([data-startup],[data-boot-cut]) #rhine-shell :is(.hud-tl,.hud-tr,.left-rail,.archive-inline,.hud-bl,.hud-br,#mobiusSvg,#rhine-motif-slot,.stage-console) {transition:none!important}
+html[data-startup] #rhine-shell > .hud-tl {opacity:var(--boot-brand,0)}
+html[data-startup] #brandTitle {
+  opacity:var(--boot-title,0);
+  clip-path:inset(-.12em -.12em calc(100% - var(--boot-title,0)*122%) -.12em);
+  translate:0 calc((var(--boot-title,0) - 1)*7px)
+}
+html[data-startup] .telemetry-vertical {opacity:var(--boot-stats,0)}
+html[data-startup] .clock-block {opacity:var(--boot-clock,0)}
+html[data-startup] #rhine-motif-slot {opacity:var(--boot-model,0)!important}
+html[data-startup] #mobiusSvg {opacity:var(--boot-guides,0)!important}
+html[data-startup] #rhine-shell > .left-rail {opacity:var(--boot-rail,0);translate:calc((var(--boot-rail,0) - 1)*12px) 0}
+html[data-startup] #rhine-shell > .archive-inline {opacity:var(--boot-instruments,0);translate:calc((1 - var(--boot-instruments,0))*18px) 0}
+html[data-startup] #rhine-shell > :is(.hud-bl,.hud-br) {opacity:var(--boot-controls,0)}
+html[data-startup] #ui-daily .stage-console {opacity:var(--boot-console,0);translate:0 calc((1 - var(--boot-console,0))*10px)}
+html[data-startup=waiting] #boot-screen {cursor:default}
+html[data-startup=waiting] .boot-result b::before {background:#ff7800}
+html[data-startup=waiting] #boot-skip {visibility:hidden}
+@media(max-width:1200px) {#boot-screen {--pad:16px}}
+@media(max-width:650px) {
+  .boot-index {display:none}
+  .boot-result {top:min(77vh,calc(var(--cy) + var(--diameter)*.5))}
+}

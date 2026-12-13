@@ -1,0 +1,286 @@
+.rhine-page,
+#rhine-shell > :is(.hud-tl, .hud-tr, .left-rail, .archive-inline, .hud-bl, .hud-br, .specimen-panel),
+#orbitCalloutLines {
+  transition: opacity 320ms var(--ease), translate 420ms var(--ease);
+}
+
+.rhine-page {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rhine-page[data-visible] { opacity: 1; }
+
+/* 切页机械错峰落位（用独立 translate 属性，绝不覆盖居中 transform） */
+#rhine-shell > :is(.left-rail, .hud-bl) {
+  translate: 0 0;
+  transition-delay: 45ms;
+}
+#rhine-shell > :is(.archive-inline, .hud-br) {
+  translate: 0 0;
+  transition-delay: 65ms;
+}
+#rhine-shell[data-daily-off] > :is(.left-rail, .hud-bl) {
+  translate: -10px 0;
+  transition-delay: 0ms;
+}
+#rhine-shell[data-daily-off] > :is(.archive-inline, .hud-br) {
+  translate: 10px 0;
+  transition-delay: 0ms;
+}
+
+#ui-daily .stage-console,
+#ui-timed :is(.top-header, .timed-wing, .time-caption, .terminal-shell) {
+  transition: translate 520ms var(--ease), opacity 420ms var(--ease);
+}
+
+#ui-daily[data-visible] .stage-console { translate: 0 0; transition-delay: 85ms; }
+#ui-daily:not([data-visible]) .stage-console { translate: 0 10px; transition-delay: 0ms; }
+
+#ui-timed[data-visible] .top-header { translate: 0 0; transition-delay: 20ms; }
+#ui-timed[data-visible] .timed-wing { translate: 0 0; transition-delay: 60ms; }
+#ui-timed[data-visible] .time-caption { translate: 0 0; transition-delay: 110ms; }
+#ui-timed[data-visible] .terminal-shell { translate: 0 0; transition-delay: 110ms; }
+#ui-timed:not([data-visible]) .top-header { translate: 0 -8px; transition-delay: 0ms; }
+#ui-timed:not([data-visible]) .timed-wing:first-child { translate: -14px 0; transition-delay: 0ms; }
+#ui-timed:not([data-visible]) .timed-wing:last-child { translate: 14px 0; transition-delay: 0ms; }
+#ui-timed:not([data-visible]) .time-caption { translate: 0 8px; transition-delay: 0ms; }
+#ui-timed:not([data-visible]) .terminal-shell { translate: 0 10px; transition-delay: 0ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  #rhine-shell *,
+  .rhine-page * {
+    translate: none !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+#ui-daily {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+}
+
+/* Keep the card bodies in the space between the fixed daily sidebars. */
+@media not all and (orientation: portrait) and (max-width: 1300px) {
+  #orbitNodes .orbit-node {
+    --orbit-card-width: clamp(120px, calc(50vw - 600px), 238px);
+    width: var(--orbit-card-width);
+  }
+
+  #orbitNodes .side-left {
+    left: max(var(--orbit-x), calc(50% - 50vw + 474px + var(--orbit-card-width)));
+  }
+
+  #orbitNodes .side-right {
+    left: min(var(--orbit-x), calc(50% + 50vw - 504px - var(--orbit-card-width)));
+  }
+}
+
+#rhine-shell[data-daily-off] > :is(.hud-tl, .hud-tr, .left-rail, .archive-inline, .hud-bl, .hud-br, .specimen-panel),
+#rhine-shell[data-daily-off] #orbitCalloutLines {
+  opacity: 0;
+}
+
+/* 暗色页无外引线，构造线层退到 3D 建模（z-index: 2）之后，绝不遮挡叶片 */
+#rhine-shell[data-daily-off] #mobiusSvg {
+  z-index: 1;
+}
+
+/* 三态专属 SVG 构造线：随 3D 形态平滑切换，暗色页自动切为冷白蓝图线 */
+#mobiusSvg .construct-guides {
+  opacity: 0;
+  transition: opacity 420ms var(--ease);
+}
+
+#rhine-shell:not([data-form]) #mobiusSvg .construct-guides--mobius,
+#rhine-shell[data-form="mobius"] #mobiusSvg .construct-guides--mobius,
+#rhine-shell[data-form="turbine"] #mobiusSvg .construct-guides--turbine,
+#rhine-shell[data-form="dna"] #mobiusSvg .construct-guides--dna {
+  opacity: 1;
+}
+
+#mobiusSvg .construct-guides--turbine line,
+#mobiusSvg .construct-guides--turbine circle,
+#mobiusSvg .construct-guides--turbine ellipse,
+#mobiusSvg .construct-guides--turbine path,
+#mobiusSvg .construct-guides--dna line,
+#mobiusSvg .construct-guides--dna circle,
+#mobiusSvg .construct-guides--dna path {
+  stroke: rgba(242, 240, 235, 0.16);
+  stroke-width: 1;
+}
+
+#mobiusSvg .construct-guides--turbine .svg-micro,
+#mobiusSvg .construct-guides--dna .svg-micro {
+  fill: rgba(242, 240, 235, 0.34);
+}
+
+#mobiusSvg .construct-guides--turbine .guide-tick-accent {
+  stroke: rgba(255, 123, 0, 0.85);
+  stroke-width: 1.5;
+}
+
+#mobiusSvg .construct-guides--turbine .guide-tick-bright {
+  stroke: rgba(242, 240, 235, 0.48);
+  stroke-width: 1.2;
+}
+
+#mobiusSvg .construct-guides--turbine .guide-polar-axis {
+  stroke: rgba(242, 240, 235, 0.34);
+  stroke-width: 1.1;
+}
+
+#mobiusSvg .construct-guides--turbine .guide-pole-node {
+  fill: var(--orange);
+  stroke: none;
+}
+
+#mobiusSvg .construct-guides--turbine .pivot-housing {
+  fill: #0b0b0c;
+  stroke: rgba(242, 240, 235, 0.72);
+  stroke-width: 1.2;
+}
+
+#mobiusSvg .construct-guides--turbine .pivot-pin {
+  fill: var(--orange);
+  stroke: none;
+}
+
+#mobiusSvg .construct-guides--turbine .core-reticle {
+  stroke: rgba(242, 240, 235, 0.42);
+  stroke-width: 1;
+}
+
+#mobiusSvg .construct-guides--turbine .core-singularity {
+  fill: var(--orange);
+  stroke: none;
+}
+
+#mobiusSvg .construct-guides--turbine .core-pulse-ring {
+  stroke: rgba(255, 123, 0, 0.55);
+  stroke-width: 1;
+  transform-origin: 600px 285px;
+  animation: armillaryCorePulse 3.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+  animation-play-state: paused;
+}
+
+#rhine-shell[data-form="turbine"] #mobiusSvg .construct-guides--turbine .core-pulse-ring {
+  animation-play-state: running;
+}
+
+@keyframes armillaryCorePulse {
+  0% { transform: scale(0.65); opacity: 0.78; }
+  75% { transform: scale(1.65); opacity: 0; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+#mobiusSvg .construct-guides--dna .guide-arc-accent,
+#mobiusSvg .construct-guides--dna .guide-tick-accent {
+  stroke: rgba(255, 123, 0, 0.65);
+  stroke-width: 1.2;
+}
+
+/* Palette from telemetry.html, scoped away from the ring renderer. */
+#rhine-shell { --rhine-ledger-ink:#1c1c1b; }
+
+/* Source-over compositing gives the light and dark layers complementary weights. */
+#rhine-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+#rhine-backdrop #micro-bg { background-color: var(--paper); }
+
+.rhine-backdrop-dark {
+  position: absolute;
+  inset: 0;
+  background: #0b0b0c;
+  opacity: 0;
+  transition: opacity 920ms cubic-bezier(0.22, 0.72, 0.22, 1);
+}
+
+#rhine-shell[data-form="turbine"] #rhine-rotate-hit { pointer-events: none; }
+/* Reserve the daily caption's width so the shared clock stays anchored. */
+#hudClockDate { display:grid; white-space:nowrap }
+#hudClockDate > span { grid-area:1 / 1 }
+#rhine-shell:not([data-form=dna]) #ledgerClockDate,
+#rhine-shell[data-form=dna] #hudClockDate > span:first-child { visibility:hidden }
+#mobiusSvg .construct-guides--dna :is(line, circle, path) { stroke: rgba(28, 27, 25, 0.18); }
+#mobiusSvg .construct-guides--dna .svg-micro { fill: rgba(28, 27, 25, 0.55); }
+
+#rhine-shell[data-form="dna"] #rhine-hold-ring {
+  stroke: var(--rhine-ledger-ink);
+  filter: none;
+}
+
+#rhine-backdrop[data-dark] .rhine-backdrop-dark { opacity: 1; }
+
+#ui-timed {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow-y: auto;
+}
+
+#ui-timed :is(.top-header, .terminal-shell, .modal-overlay.open) { pointer-events: auto; }
+#ui-timed:has(.modal-overlay.open) { z-index: 7; }
+
+@media (orientation: portrait) and (max-width: 1300px) {
+  #ui-daily {
+    position: relative;
+    display: block;
+    width: 100%;
+  }
+
+  #ui-daily[data-dormant] { position: absolute; }
+
+  #rhine-shell[data-daily-dormant] > :is(.hud-tl, .hud-tr, .left-rail, .archive-inline, .hud-bl, .hud-br) {
+    position: absolute;
+    visibility: hidden;
+  }
+
+  #rhine-shell[data-daily-dormant] #stageCenter { min-height: calc(100dvh - 28px); }
+
+}
+
+/* Keep page controls usable when WebGL2 is unavailable. */
+.flat-nav {display:none!important}
+#rhine-shell[data-renderer=flat] :is(#rhine-rotate-hit,#time-access,#led-holdHint,#led-axis,#led-marks,#led-guide,#led-probe,#tel-flip,#tel-turnSurface,#tel-leader,#orbitCalloutLines,.daily-caption>span,#rhine-motif-slot canvas) {display:none!important}
+#rhine-shell[data-renderer=flat]:not([data-form=mobius]) #mobiusSvg {visibility:hidden}
+#rhine-shell[data-renderer=flat] .flat-nav {display:flex!important;align-items:center;justify-content:center;gap:8px;pointer-events:auto}
+#rhine-shell[data-renderer=flat] .daily-caption {z-index:4}
+#rhine-shell[data-renderer=flat] .daily-caption button {background:var(--ink);color:white;padding:8px 12px;font:600 13px var(--cjk)}
+#rhine-shell[data-renderer=flat] .daily-caption button:hover {background:var(--orange);color:black}
+#rhine-shell[data-renderer=flat] #ui-timed .time-caption {
+  top:50%;bottom:auto;transform:translateY(-50%);padding:18px 12px;gap:16px;
+  border-block:1px solid var(--hairline-strong);background:var(--card)
+}
+#rhine-shell[data-renderer=flat] #tel-analysisSummary:not(:empty) {
+  position:static;grid-row:2;clip-path:none;width:auto;height:auto;font:500 15px/1.8 var(--cjk);
+  max-height:27vh;overflow:auto;overflow-wrap:anywhere;pointer-events:auto
+}
+#rhine-shell[data-renderer=flat] #ui-timed:has(.modal-overlay.open) .time-caption {visibility:hidden}
+#ui-timed .tracking-row[data-unavailable] {color:var(--orange)}
+@media(max-width:860px),(max-height:590px) {
+  #rhine-shell[data-renderer=flat] .flat-nav small {display:none}
+  #rhine-shell[data-renderer=flat][data-form=turbine] #ui-timed .time-caption {top:190px;transform:none;padding:10px;gap:7px}
+  #rhine-shell[data-renderer=flat] #tel-analysisSummary:not(:empty) {max-height:124px;font-size:13px}
+  #rhine-shell[data-renderer=flat] #ui-timed .time-banks {margin-top:270px}
+  #rhine-shell[data-renderer=flat] #ui-timed[data-locked] .time-banks {margin-top:405px}
+}
+@media(min-width:961px) and (min-height:601px) and (orientation:landscape) {
+  #rhine-shell[data-renderer=flat] #ui-ledger .led-stream {
+    top:var(--da-top);bottom:auto;box-shadow:none;background:none
+  }
+  #rhine-shell[data-renderer=flat] #led-rows {max-height:calc(100dvh - var(--da-top) - var(--da-bottom) - 48px)}
+  #rhine-shell[data-renderer=flat] #ui-ledger .led-stream-row {padding-block:5px}
+}
+#exitButton.is-busy {
+  opacity: .55;
+  cursor: progress;
+  pointer-events: none;
+}
