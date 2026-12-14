@@ -45,6 +45,8 @@ public partial class RhineTerminal : Form
     ContextMenuStrip trayMenu;
     string closeTicket;
     TaskCompletionSource<bool> closeReceipt;
+    TaskCompletionSource<bool> sessionDecision;
+    bool sessionEnding;
     Rectangle lastNormalBounds;
     bool hasNormalBounds;
 
@@ -205,6 +207,25 @@ public partial class RhineTerminal : Form
 
     protected override void WndProc(ref Message message)
     {
+        const int WM_ENDSESSION = 0x0016;
+        if (message.Msg == WM_ENDSESSION)
+        {
+            sessionEnding = message.WParam != IntPtr.Zero;
+            if (sessionDecision != null) sessionDecision.TrySetResult(sessionEnding);
+            sessionDecision = null;
+            if (sessionEnding)
+            {
+                // Edits are saved as they are made. Windows may already have stopped
+                // WebView2. Never wait for a renderer receipt or start a migration here.
+                exitRequested = true;
+                if (watcherProcess != null && control != null)
+                {
+                    try { File.WriteAllText(control + ".stop", ""); }
+                    catch (Exception error) { Trace("SESSION-STOP-ERR " + error.Message); }
+                }
+                if (pendingTarget == null) SaveWindowState();
+            }
+        }
         if (RestoreMessage != 0 && message.Msg == (int)RestoreMessage)
         {
             BeginInvoke(new Action(RestoreFromTray));
@@ -792,8 +813,24 @@ public partial class RhineTerminal : Form
         }
     }
 
+    // A manual exit may already be awaiting a save when Windows asks to end
+    // the session. Resume it only if the shutdown was cancelled.
+    Task<bool> SessionTakesOver()
+    {
+        return sessionDecision != null ? sessionDecision.Task : Task.FromResult(sessionEnding || IsDisposed);
+    }
+
     async void OnFormClosing(object sender, FormClosingEventArgs e)
     {
+        if (e.CloseReason == CloseReason.WindowsShutDown || sessionEnding)
+        {
+            // WM_QUERYENDSESSION is a vote, not confirmation. Another app may
+            // cancel shutdown, so keep the window and watcher operational for now.
+            if (!sessionEnding && sessionDecision == null)
+                sessionDecision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            e.Cancel = false;
+            return;
+        }
         if (storageBusy || optionsBusy) { e.Cancel = true; return; }
         if (!exitRequested && !options.exitOnClose && e.CloseReason == CloseReason.UserClosing)
         {
@@ -820,7 +857,9 @@ public partial class RhineTerminal : Form
                 if (result != "false" && (result != "true" ||
                     await Task.WhenAny(closeReceipt.Task, deadline) == deadline || !await closeReceipt.Task))
                     throw new IOException("保存未确认");
+                if (await SessionTakesOver()) return;
                 await StopWatcher();
+                if (await SessionTakesOver()) return;
                 if (pendingTarget != null) SaveWindowState();
                 CommitDirectoryChange();
                 closeConfirmed = true;
@@ -829,13 +868,15 @@ public partial class RhineTerminal : Form
             catch (Exception error)
             {
                 Trace("CLOSE-SAVE-ERR " + error.Message);
-                pendingSource = pendingTarget = null;
                 closeFailure = error.Message;
-                Enabled = true;
             }
             if (!closeConfirmed)
             {
+                if (await SessionTakesOver()) return;
+                pendingSource = pendingTarget = null;
+                Enabled = true;
                 try { await view.CoreWebView2.ExecuteScriptAsync("window.terminalClosing = false; window.resetExitButton?.()"); } catch { }
+                if (await SessionTakesOver()) return;
                 RestoreFromTray();
                 MessageBox.Show(this, "保存或切换未完成，窗口已保留。\r\n" + closeFailure, WindowTitle);
                 exitRequested = false;
@@ -846,8 +887,18 @@ public partial class RhineTerminal : Form
         if (!closeConfirmed && watcherProcess != null)
         {
             e.Cancel = true;
-            try { await StopWatcher(); closeConfirmed = true; BeginInvoke(new Action(Close)); }
-            catch (Exception ex) { exitRequested = false; MessageBox.Show(ex.Message, WindowTitle); }
+            string failure = null;
+            try { await StopWatcher(); }
+            catch (Exception ex) { failure = ex.Message; }
+            if (await SessionTakesOver()) return;
+            if (failure != null)
+            {
+                exitRequested = false;
+                MessageBox.Show(failure, WindowTitle);
+                return;
+            }
+            closeConfirmed = true;
+            BeginInvoke(new Action(Close));
             return;
         }
         if (pendingTarget == null) SaveWindowState();

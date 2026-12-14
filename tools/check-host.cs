@@ -13,6 +13,57 @@ class HostCheck {
   static BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
   static void Need(bool ok,string s){if(!ok) throw new Exception(s);Console.WriteLine("PASS "+s);}
   static object Field(string name){return app.GetType().GetField(name,flags).GetValue(app);}
+  static void SetField(string name,object value){app.GetType().GetField(name,flags).SetValue(app,value);}
+  // Only call the isolated test form's handler. Never broadcast a session message.
+  static IntPtr SessionMessage(int id, bool ending=false) {
+    object[] args={Message.Create(app.Handle,id,ending?new IntPtr(1):IntPtr.Zero,IntPtr.Zero)};
+    app.GetType().GetMethod("WndProc",flags).Invoke(app,args);
+    return ((Message)args[0]).Result;
+  }
+  static async Task CheckSession() {
+    const int query=0x11, end=0x16;
+    await Wait("!!state && !document.documentElement.dataset.startup");
+    await JS("window.closeCalls=0;window.realClose=prepareTerminalClose;window.prepareTerminalClose=t=>{window.closeCalls++}");
+    app.Close();
+    Need(!app.Visible,"session test starts in tray");
+    SetField("storageBusy",true);
+    SetField("optionsBusy",true);
+    Need(SessionMessage(query)!=IntPtr.Zero,"busy window allows shutdown");
+    SessionMessage(end,false);
+    SetField("storageBusy",false);
+    SetField("optionsBusy",false);
+    Need(!app.IsDisposed && !app.Visible && app.Enabled && !(bool)Field("exitRequested"),"cancel keeps tray usable");
+    app.GetType().GetMethod("RestoreFromTray",flags).Invoke(app,null);
+    await JS("state.games[0].name='Session Test';save()");
+    await Wait("document.getElementById('saveStatus').textContent==='已保存' && closeCalls===0");
+    Need(File.ReadAllText(Path.Combine(records,"state.json")).Contains("Session Test"),"edits saved after cancellation");
+    app.Close();
+    Need(!app.Visible && !app.IsDisposed,"normal close still hides after cancellation");
+    if(mode=="sessioncancel"){
+      await JS("window.prepareTerminalClose=window.realClose");
+      ((ContextMenuStrip)Field("trayMenu")).Items[0].PerformClick();
+      return;
+    }
+    string marker=Path.Combine(records,"worker-test");
+    SetField("control",marker);
+    SetField("watcherProcess",System.Diagnostics.Process.GetCurrentProcess());
+    if(mode=="sessionrace"){
+      ((ContextMenuStrip)Field("trayMenu")).Items[0].PerformClick();
+      await Wait("closeCalls===1");
+      Need(Field("closeReceipt")!=null,"manual exit waiting for receipt");
+    }
+    SetField("pendingTarget",records+"-unused");
+    Need(SessionMessage(query)!=IntPtr.Zero,"Windows query approved");
+    if(mode=="sessionrace"){
+      ((TaskCompletionSource<bool>)Field("closeReceipt")).TrySetResult(false);
+      await Task.Delay(150);
+      Need(!app.Visible && !app.Enabled,"failed receipt does not reopen window during shutdown");
+    }else{
+      Need(await JS("closeCalls===0")=="true","shutdown skips WebView2 handshake");
+    }
+    Need(!File.Exists(marker+".stop"),"query does not stop watcher");
+    SessionMessage(end,true);
+  }
   static async Task<string> JS(string js){return await view.CoreWebView2.ExecuteScriptAsync(js);}
   static async Task Wait(string js) {
     for(int i=0;i<140;i++){if(view.CoreWebView2!=null && await JS(js)=="true")return; await Task.Delay(110);}
@@ -96,6 +147,7 @@ class HostCheck {
   static async void Test(object sender,EventArgs e){
     try {
       await Wait("!!(document.querySelector('#orbitNodes .orbit-node') && window.RhineMotif)");
+      if(mode.StartsWith("session")){await CheckSession();return;}
       if(mode=="soak"){await Soak();return;}
       if(mode=="timing"){
         for(int i=0;i<120&&!File.Exists((string)Field("control")+".ready");i++) await Task.Delay(100);
@@ -200,6 +252,10 @@ class HostCheck {
     if(mode=="sample"){System.Threading.Thread.Sleep(27000);return 0;}
     records=Path.Combine(Environment.CurrentDirectory,mode+Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(records);
+    if(mode.StartsWith("session")){
+      File.WriteAllText(Path.Combine(records,"terminal.json"),"{\"animation\":false,\"watcher\":false}");
+      File.WriteAllText(Path.Combine(records,"state.json"),"{\"games\":[{\"id\":\"test\",\"name\":\"Test\"}]}");
+    }
     if(mode=="soak") {
       File.WriteAllText(Path.Combine(records,"state.json"),"{\"games\":[{\"id\":\"a\",\"name\":\"Sample A\"},{\"id\":\"b\",\"name\":\"Sample B\"},{\"id\":\"c\",\"name\":\"Sample C\"}]}");
       File.WriteAllText(Path.Combine(records,"playtime.json"),"{\"ok\":true,\"tracked\":[{\"game\":\"Sample A\",\"hours\":1.5}],\"steam\":{\"solo\":[{\"name\":\"Sample B\",\"hours\":5}]}}");
@@ -222,9 +278,17 @@ class HostCheck {
     app.Opacity=0; app.ShowInTaskbar=false;app.WindowState=FormWindowState.Normal;app.Width=1280;app.Height=760;
     view=(WebView2)Field("view");
     app.Shown+=Test;
-    app.FormClosed+=(s,e)=>{passed=(bool)Field("closeConfirmed") && (bool)Field("exitRequested");};
+    bool shutdown=mode=="sessionexit" || mode=="sessionrace";
+    app.FormClosed+=(s,e)=>{passed=(bool)Field("exitRequested") &&
+      (shutdown ? e.CloseReason==CloseReason.WindowsShutDown : (bool)Field("closeConfirmed"));};
     Task.Delay(mode=="soak"?220000:60000).ContinueWith(task=>Environment.Exit(3));
     Application.Run(app);
+    if(shutdown){
+      Need(passed,"session ended without manual confirmation");
+      Need(File.Exists(Path.Combine(records,"worker-test.stop")),"watcher notified without waiting");
+      Need(!File.Exists(Path.Combine(records,"data-location.txt")) && !Directory.Exists(records+"-unused"),"no migration at shutdown");
+      return 0;
+    }
     Need(passed,"saved and fully exited "+mode);
     if(mode=="managed") {
       string dest=records+"-new";
