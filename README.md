@@ -238,6 +238,10 @@ $result.games | Where-Object { -not $_.daily } | Select-Object name, weekly, car
 
 ## 常见问题
 
+- **为什么任务管理器把 Steam 列在 Rhine Terminal 下面，内存占用看起来很高？** 如果 Steam 尚未运行，从终端启动 Steam 游戏时会一并打开客户端。Windows 任务管理器可能把 `Steam` 和多个 `Steam Client WebHelper` 列在终端下面。退出游戏后，Steam 仍可能在后台运行。单独读取或同步游戏时长不会启动 Steam。
+
+  **这时，分组显示的内存总量也包含 Steam 的用量。** 在「进程」页展开分组，就能看到 Steam 和 WebHelper 各自占了多少内存。如果游戏已经退出，从分组合计中减去这些数值，就能估算终端自身的占用。这种分组属于正常现象，无需手动结束进程。
+
 - **没有三维画面怎么办？** WebGL2 不可用或画布丢失时会进入平面模式。用日常页下方的按钮打开账本和时长档案，重启终端会再次尝试三维模式。
 - **能运行 Python，托管却启动失败？** 在 PowerShell 运行 `py -3 --version`。源码模式的终端通过 `py.exe` 启动计时器，只有 `python.exe` 可用时，需要安装 Python Launcher，或自行[打包计时器](#开发与构建)。
 - **更新后为什么还是旧界面？** 终端只运行一个实例。更新后请从托盘选择「完全退出」，等保存结束再打开。
