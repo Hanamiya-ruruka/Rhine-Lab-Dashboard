@@ -1,6 +1,6 @@
-# Personal G Rhine Terminal
+# Rhine Lab Dashboard
 
-**一个莱茵生命风格的 Windows 桌面终端，用来记游戏日常、消费和游玩时长。**
+**莱茵生命个人终端**是一款 Windows 桌面应用，用来记录游戏日常、消费和游玩时长。
 
 > [!IMPORTANT]
 > 目前仅针对 **3440 × 1440、125% 系统缩放** 做了界面适配。使用其他分辨率或缩放比例时，请自行调整界面布局。
@@ -25,7 +25,7 @@ Ps.Edge WebView2做多分辨率适配工作量过大，目前没有相关更新�
 
 适用于 **Windows 10 / 11 x64**，需要 Microsoft Edge WebView2 Runtime。手动打卡、管理卡池和记账都可以独立使用，无需安装 Python、Node.js 或 .NET SDK。
 
-**使用源码**　在 [仓库首页](https://github.com/Hanamiya-ruruka/rhine-terminal) 选择 **Code → Download ZIP** 下载并解压，或用 Git 克隆。在包含 `build`、`src`、`web` 的项目根目录打开 PowerShell，运行以下命令。
+**使用源码**　在 [仓库首页](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard) 选择 **Code → Download ZIP** 下载并解压，或用 Git 克隆。在包含 `build`、`src`、`web` 的项目根目录打开 PowerShell，运行以下命令。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build\Start.ps1
@@ -290,4 +290,4 @@ foreach ($suite in 'boot','daily','ledger','access','timed','audio','resilience'
 
 这个项目有大量 AI 辅助开发。Gemini  GPT主要负责前端设计和 UI 调整， Codex 负责实现、代码审查和测试，DeepSeek 帮忙整理进度和协调任务。如果有大佬愿意一起优化动画和界面，感激不尽.jpg
 
-本项目是受《明日方舟》莱茵生命启发的个人同人作品，仅供非商业使用与技术交流，与鹰角网络及《明日方舟》官方无关。相关名称、设定与素材的权利归各自权利人所有。请勿将项目中的语音和音效用于商业用途。如有权利方面的问题，请通过 [Issue](https://github.com/Hanamiya-ruruka/rhine-terminal/issues) 联系作者。
+本项目是受《明日方舟》莱茵生命启发的个人同人作品，仅供非商业使用与技术交流，与鹰角网络及《明日方舟》官方无关。相关名称、设定与素材的权利归各自权利人所有。请勿将项目中的语音和音效用于商业用途。如有权利方面的问题，请通过 [Issue](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/issues) 联系作者。
