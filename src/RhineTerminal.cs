@@ -41,6 +41,7 @@ public partial class RhineTerminal : Form
     WebView2 view;
     bool ledgerLoaded, closeConfirmed, exitRequested;
     FormWindowState lastWindowState;
+    bool fullscreen, startFullscreen;
     NotifyIcon trayIcon;
     ContextMenuStrip trayMenu;
     string closeTicket;
@@ -127,6 +128,8 @@ public partial class RhineTerminal : Form
         Text = WindowTitle;
         StartPosition = FormStartPosition.Manual;
         ApplySavedBounds();
+        lastNormalBounds = Bounds;
+        hasNormalBounds = Bounds.Width > 640 && Bounds.Height > 400;
         lastWindowState = WindowState;
         // 窗口/任务栏图标：优先 app-win.ico（BMP 格式档位，GDI+ 能解码）。
         // web\app.ico 是 PNG 压缩型 ICO，System.Drawing.Icon 读它解不出来，会退回系统默认图标。
@@ -165,6 +168,7 @@ public partial class RhineTerminal : Form
 
     void OnFormLoad(object sender, EventArgs e)
     {
+        if (startFullscreen) SetFullscreen(true);
         trayMenu = new ContextMenuStrip();
         trayMenu.Items.Add("完全退出", null, (item, args) => RequestExit());
         trayIcon = new NotifyIcon
@@ -200,7 +204,8 @@ public partial class RhineTerminal : Form
 
     void RestoreFromTray()
     {
-        if (WindowState == FormWindowState.Minimized) WindowState = lastWindowState;
+        if (WindowState == FormWindowState.Minimized)
+            WindowState = fullscreen ? FormWindowState.Normal : lastWindowState;
         Show();
         Activate();
     }
@@ -264,13 +269,16 @@ public partial class RhineTerminal : Form
             // 静态文件与接口统一由事件处理器应答。
             core.AddWebResourceRequestedFilter("https://" + VirtualHost + "/*", CoreWebView2WebResourceContext.All);
             core.WebResourceRequested += OnResourceRequested;
-            core.NavigationCompleted += (s,e) => { sentVisible = null; SyncWindowVisibility(); };
+            core.NavigationCompleted += (s,e) => { sentVisible = null; SyncWindowVisibility(); SyncFullscreen(); };
             core.WebMessageReceived += (sender, args) =>
             {
-                if (closeReceipt == null || args.Source != "https://" + VirtualHost + "/index.html") return;
+                if (args.Source != "https://" + VirtualHost + "/index.html") return;
                 string message;
                 try { message = args.TryGetWebMessageAsString(); }
                 catch (ArgumentException) { return; }
+                if (message == "rhine:toggle-fullscreen") { SetFullscreen(!fullscreen); return; }
+                if (message == "rhine:exit-fullscreen") { SetFullscreen(false); return; }
+                if (closeReceipt == null) return;
                 if (message == closeTicket + ":ok") closeReceipt.TrySetResult(true);
                 if (message == closeTicket + ":failed") closeReceipt.TrySetResult(false);
             };
@@ -793,6 +801,7 @@ public partial class RhineTerminal : Form
                     }
                     // m=1 上次是最大化；没有 m 字段（旧存档）也按最大化处理——默认就该最大化
                     object flag;
+                    startFullscreen = saved.TryGetValue("fullscreen", out flag) && Convert.ToBoolean(flag);
                     bool maximized = !saved.TryGetValue("m", out flag) || Convert.ToInt32(flag) == 1;
                     if (maximized) { WindowState = FormWindowState.Maximized; applied = true; }
                 }
@@ -802,9 +811,46 @@ public partial class RhineTerminal : Form
         if (!applied) WindowState = FormWindowState.Maximized;
     }
 
+    void SyncFullscreen()
+    {
+        if (view.CoreWebView2 != null)
+            view.CoreWebView2.PostWebMessageAsString(fullscreen ? "rhine:fullscreen" : "rhine:windowed");
+    }
+
+    void SetFullscreen(bool enabled)
+    {
+        if (fullscreen == enabled) return;
+        // Freeze the windowed geometry throughout both border changes.
+        if (enabled)
+        {
+            Screen screen = Screen.FromControl(this);
+            fullscreen = true;
+            WindowState = FormWindowState.Normal;
+            lastNormalBounds = Bounds;
+            hasNormalBounds = true;
+            if (!screen.WorkingArea.IntersectsWith(lastNormalBounds) ||
+                (lastWindowState == FormWindowState.Maximized && (Bounds.Width <= 640 || Bounds.Height <= 400)))
+            {
+                Rectangle area = screen.WorkingArea;
+                lastNormalBounds = Rectangle.Inflate(area, -area.Width / 20, -area.Height / 20);
+            }
+            FormBorderStyle = FormBorderStyle.None;
+            Bounds = screen.Bounds;
+        }
+        else
+        {
+            FormBorderStyle = FormBorderStyle.Sizable;
+            Bounds = lastNormalBounds;
+            WindowState = lastWindowState;
+            fullscreen = false;
+        }
+        SyncFullscreen();
+    }
+
     void OnSizeChanged(object sender, EventArgs e)
     {
         SyncWindowVisibility();
+        if (fullscreen) return;
         if (WindowState != FormWindowState.Minimized) lastWindowState = WindowState;
         if (WindowState == FormWindowState.Normal)
         {
@@ -910,7 +956,7 @@ public partial class RhineTerminal : Form
         {
             Dictionary<string, object> saved = new Dictionary<string, object>();
             Rectangle bounds;
-            if (WindowState == FormWindowState.Normal) bounds = Bounds;
+            if (!fullscreen && WindowState == FormWindowState.Normal) bounds = Bounds;
             else if (hasNormalBounds) bounds = lastNormalBounds;
             else
             {
@@ -932,6 +978,7 @@ public partial class RhineTerminal : Form
             saved["x"] = bounds.X; saved["y"] = bounds.Y;
             saved["w"] = bounds.Width; saved["h"] = bounds.Height;
             saved["m"] = lastWindowState == FormWindowState.Maximized ? 1 : 0;
+            saved["fullscreen"] = fullscreen;
             WriteAtomic(windowStateFile, Json().Serialize(saved));
         }
         catch { }

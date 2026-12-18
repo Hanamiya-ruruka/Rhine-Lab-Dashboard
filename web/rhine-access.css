@@ -1,4 +1,21 @@
 /* The same clock remains in place on both white workspaces. */
+.time-clock .time-hm {position:relative;display:inline-block}
+.clock-main .fullscreen-toggle,
+#ui-timed .time-clock .fullscreen-toggle {
+  position:absolute;right:calc(100% + 10px);top:50%;transform:translateY(-50%);
+  width:32px;height:32px;min-height:0;margin:0;padding:6px;border:0;
+  background:transparent;color:inherit;cursor:pointer;z-index:2;
+}
+.fullscreen-toggle[hidden],
+.fullscreen-toggle[aria-pressed="true"] path:first-child,
+.fullscreen-toggle[aria-pressed="false"] path:last-child {display:none}
+.fullscreen-toggle svg {display:block}
+.fullscreen-toggle:is(:hover,:focus-visible) svg {color:var(--orange)}
+.fullscreen-toggle:focus-visible {outline:1px solid currentColor}
+@media(max-width:680px) {
+  .clock-main .fullscreen-toggle {top:14px;right:100%}
+}
+
 #time-access {
   position:absolute;inset:-4px;z-index:1;background:transparent;border:0;padding:0;
   cursor:crosshair;touch-action:none;user-select:none;outline-offset:3px;color:var(--ink);

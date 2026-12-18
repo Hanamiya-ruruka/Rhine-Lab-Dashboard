@@ -65,6 +65,11 @@ class HostCheck {
     SessionMessage(end,true);
   }
   static async Task<string> JS(string js){return await view.CoreWebView2.ExecuteScriptAsync(js);}
+  static async Task PressKey(string key,int code) {
+    foreach(string action in new[]{"rawKeyDown","keyUp"})
+      await view.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",
+        "{\"type\":\""+action+"\",\"key\":\""+key+"\",\"code\":\""+key+"\",\"windowsVirtualKeyCode\":"+code+"}");
+  }
   static async Task Wait(string js) {
     for(int i=0;i<140;i++){if(view.CoreWebView2!=null && await JS(js)=="true")return; await Task.Delay(110);}
     throw new Exception("timeout "+js);
@@ -148,6 +153,48 @@ class HostCheck {
     try {
       await Wait("!!(document.querySelector('#orbitNodes .orbit-node') && window.RhineMotif)");
       if(mode.StartsWith("session")){await CheckSession();return;}
+      if(mode.StartsWith("fullscreen")){
+        const string active="document.querySelector('.fullscreen-toggle').getAttribute('aria-pressed')";
+        await Wait(active+"==='true'");
+        Need(app.FormBorderStyle==FormBorderStyle.None && app.Bounds==Screen.FromControl(app).Bounds,"startup covers display");
+        await PressKey("Escape",27);
+        await Wait(active+"==='false'");
+        if(mode=="fullscreen-max"){
+          Need(app.WindowState==FormWindowState.Maximized,"startup restores maximized state");
+          app.WindowState=FormWindowState.Normal;
+        }
+        Need(app.FormBorderStyle==FormBorderStyle.Sizable && app.Width==900 && app.Height==600,"Esc restores saved size");
+        await Wait("(()=>{const b=document.querySelector('.fullscreen-toggle'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()");
+        var normal=app.Bounds;
+        await JS("document.querySelector('.fullscreen-toggle').click()");
+        await Wait(active+"==='true'");
+        app.Close();
+        Need(!app.Visible,"fullscreen hides to tray");
+        app.GetType().GetMethod("RestoreFromTray",flags).Invoke(app,null);
+        Need(app.Visible && app.Bounds==Screen.FromControl(app).Bounds,"tray restores fullscreen");
+        await PressKey("F11",122);
+        await Wait(active+"==='false'");
+        Need(app.Bounds==normal,"F11 restores normal bounds");
+        app.WindowState=FormWindowState.Maximized;
+        await JS("RhineMotif.rotate('turbine')");
+        await Wait("document.querySelector('#ui-timed[data-visible] #tel-clockHM')?.textContent.length>0");
+        await Wait(@"(()=>{
+          const b=document.querySelector('.time-clock .fullscreen-toggle'),r=b.getBoundingClientRect();
+          const t=document.querySelector('#tel-clockHM').getBoundingClientRect();
+          return Math.abs(t.left-r.right-10)<1 && Math.abs(t.y+t.height/2-r.y-r.height/2)<2 &&
+            b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        })()");
+        Console.WriteLine("PASS timed fullscreen button aligned with hours and clickable");
+        await PressKey("F11",122);
+        await Wait(active+"==='true'");
+        await JS("document.querySelector('.time-clock .fullscreen-toggle').click()");
+        await Wait(active+"==='false'");
+        Need(app.WindowState==FormWindowState.Maximized,"timed button restores maximized");
+        await PressKey("F11",122);
+        await Wait(active+"==='true'");
+        ((ContextMenuStrip)Field("trayMenu")).Items[0].PerformClick();
+        return;
+      }
       if(mode=="soak"){await Soak();return;}
       if(mode=="timing"){
         for(int i=0;i<120&&!File.Exists((string)Field("control")+".ready");i++) await Task.Delay(100);
@@ -252,7 +299,9 @@ class HostCheck {
     if(mode=="sample"){System.Threading.Thread.Sleep(27000);return 0;}
     records=Path.Combine(Environment.CurrentDirectory,mode+Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(records);
-    if(mode.StartsWith("session")){
+    if(mode.StartsWith("fullscreen"))
+      File.WriteAllText(Path.Combine(records,"window-state.json"),"{\"x\":20,\"y\":20,\"w\":900,\"h\":600,\"m\":"+(mode=="fullscreen-max"?1:0)+",\"fullscreen\":true}");
+    if(mode.StartsWith("session") || mode.StartsWith("fullscreen")){
       File.WriteAllText(Path.Combine(records,"terminal.json"),"{\"animation\":false,\"watcher\":false}");
       File.WriteAllText(Path.Combine(records,"state.json"),"{\"games\":[{\"id\":\"test\",\"name\":\"Test\"}]}");
     }
@@ -275,7 +324,8 @@ class HostCheck {
     var t=Assembly.LoadFrom(mode=="legacy"?"Legacy.exe":"RhineTerminal.exe").GetType("RhineTerminal");
     app=(Form)Activator.CreateInstance(t,flags,null,new object[]{records,Path.Combine(records,"unused")},null);
     if(mode=="managed" || mode=="timing") app.GetType().GetMethod("StartAssistantListener",flags).Invoke(app,null);
-    app.Opacity=0; app.ShowInTaskbar=false;app.WindowState=FormWindowState.Normal;app.Width=1280;app.Height=760;
+    app.Opacity=0; app.ShowInTaskbar=false;
+    if(!mode.StartsWith("fullscreen")){app.WindowState=FormWindowState.Normal;app.Width=1280;app.Height=760;}
     view=(WebView2)Field("view");
     app.Shown+=Test;
     bool shutdown=mode=="sessionexit" || mode=="sessionrace";
@@ -290,6 +340,10 @@ class HostCheck {
       return 0;
     }
     Need(passed,"saved and fully exited "+mode);
+    if(mode.StartsWith("fullscreen")){
+      string saved=File.ReadAllText(Path.Combine(records,"window-state.json"));
+      Need(saved.Contains("\"fullscreen\":true") && saved.Contains("\"m\":1") && saved.Contains("\"w\":900"),"saved fullscreen with maximized restore bounds "+saved);
+    }
     if(mode=="managed") {
       string dest=records+"-new";
       Need(File.ReadAllText(Path.Combine(records,"data-location.txt"))==dest,"directory pointer committed");

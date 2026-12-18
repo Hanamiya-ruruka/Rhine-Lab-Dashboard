@@ -44,6 +44,12 @@
   <section class="hud-tr" aria-label="系统时钟与总览计数">
     <div class="clock-block">
       <div class="clock-main">
+        <button type="button" class="fullscreen-toggle" hidden aria-keyshortcuts="F11" aria-label="全屏">
+          <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M3 8V3H8M12 3H17V8M17 12V17H12M8 17H3V12"/>
+            <path d="M2 7H7V2M13 2V7H18M18 13H13V18M7 18V13H2"/>
+          </svg>
+        </button>
         <button type="button" id="time-access" aria-label="长按 1.8 秒进入时长档案，支持空格或回车"><span>TIME</span></button>
         <span id="hudClockHM" class="hm">00:00</span>
         <button id="audioToggle" data-audio-toggle class="rh-switch rh-switch--clock is-on" type="button" role="switch" aria-checked="true" aria-label="音效开关" title="音效开关">
@@ -196,7 +202,7 @@
         </div>
         <div class="time-clock">
           <div><span id="tel-clockDate"></span><button id="tel-audioToggle" data-audio-toggle role="switch" aria-checked="true" aria-label="音效开关">AUDIO: ON</button></div>
-          <div><span id="tel-clockHM"></span><small id="tel-clockSec"></small></div>
+          <div><span class="time-hm"><span id="tel-clockHM"></span></span><small id="tel-clockSec"></small></div>
         </div>
       </header>
       <main class="time-banks">

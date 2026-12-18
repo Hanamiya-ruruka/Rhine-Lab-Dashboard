@@ -1,5 +1,36 @@
 
 const STORAGE_KEY = "game_checklist_auto_reset_v3";
+
+// The desktop host owns the window state, including restores from the tray.
+(() => {
+  const host = window.chrome?.webview;
+  if (!host?.postMessage || !host.addEventListener) return;
+  const daily = document.querySelector('.fullscreen-toggle');
+  const timed = daily.cloneNode(true);
+  document.querySelector('.time-clock .time-hm').prepend(timed);
+  const toggle = () => host.postMessage('rhine:toggle-fullscreen');
+  let fullscreen = false;
+  for (const button of [daily, timed]) button.addEventListener('click', toggle);
+  host.addEventListener('message', ({data}) => {
+    if (data !== 'rhine:fullscreen' && data !== 'rhine:windowed') return;
+    fullscreen = data === 'rhine:fullscreen';
+    for (const button of [daily, timed]) {
+      button.hidden = false;
+      button.setAttribute('aria-pressed', String(fullscreen));
+      button.title = fullscreen ? '退出全屏 (Esc / F11)' : '进入全屏 (F11)';
+    }
+  });
+  window.addEventListener('keydown', e => {
+    if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const escape = e.key === 'Escape' && fullscreen && !document.querySelector('dialog[open]');
+    if (!escape && e.key !== 'F11') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (escape) host.postMessage('rhine:exit-fullscreen');
+    else toggle();
+  }, true);
+})();
 const OLD_STORAGE_KEYS = [
   "game_checklist_auto_reset_v2",
   "game_checklist_auto_reset_v1",
