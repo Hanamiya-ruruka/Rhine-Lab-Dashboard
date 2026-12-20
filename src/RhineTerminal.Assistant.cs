@@ -311,7 +311,7 @@ public partial class RhineTerminal
         string requestId = AssistantString(request, "requestId"), action = AssistantString(request, "action");
         if (!Regex.IsMatch(requestId, @"\A[A-Za-z0-9_-]{8,80}\z")) throw new Exception("指令编号无效");
         if (action != "list" && action != "set_completion" && action != "launch" &&
-            action != "topup_monthcard" && action != "set_pool_date" && action != "add_pulls" &&
+            action != "topup_monthcard" && action != "set_pool_date" && action != "set_pool_info" && action != "add_pulls" &&
             action != "ledger_list" && action != "add_ledger")
             throw new Exception("不支持此AI操作");
 
@@ -346,6 +346,26 @@ public partial class RhineTerminal
         if (action == "set_pool_date" && (!Regex.IsMatch(date, @"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z") ||
             !DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsedDate)))
             throw new Exception("卡池日期必须为有效的YYYY-MM-DD日期");
+        var poolInfo = new Dictionary<string, string>();
+        if (action == "set_pool_info")
+        {
+            foreach (string key in new[] { "poolEndDate", "currentUp", "nextStart", "nextEnd", "nextUp" })
+            {
+                object raw;
+                if (!request.TryGetValue(key, out raw)) continue;
+                string value = raw as string;
+                if (value == null) throw new Exception("卡池信息必须是字符串");
+                if (key == "poolEndDate" || key == "nextStart" || key == "nextEnd")
+                {
+                    if (value.Length != 0 && !DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsedDate))
+                        throw new Exception("卡池日期必须为有效的YYYY-MM-DD日期");
+                }
+                else if (value.Length > 80 || Regex.IsMatch(value, @"[\r\n]"))
+                    throw new Exception("UP角色须为80字符以内的单行文本");
+                poolInfo.Add(key, value);
+            }
+            if (poolInfo.Count == 0) throw new Exception("至少提供一项卡池信息");
+        }
         if (action == "add_pulls" && ((pool != "character" && pool != "weapon") ||
             !(count is int) || (int)count < 1 || (int)count > 99999))
             throw new Exception("请明确角色/武器池，并提供1到99999的整数抽数");
@@ -388,6 +408,8 @@ public partial class RhineTerminal
             game, subType, tag, period, limit = limitObj,
             amount = action == "add_ledger" ? (object)parsedAmount : null
         });
+        // Preserve existing receipt signatures for all previous commands.
+        if (action == "set_pool_info") signature = Json().Serialize(new { action, gameId, poolInfo });
         AssistantJob current;
         lock (assistantLock)
         {

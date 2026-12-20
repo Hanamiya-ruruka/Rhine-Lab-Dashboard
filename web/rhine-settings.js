@@ -31,14 +31,14 @@ function setupGameEditor(dialog, setBusy) {
     const changed = dirty();
     dialog.toggleAttribute('data-dirty',changed);
     discard.hidden = commit.hidden = !changed;
-    status.textContent = text || (changed ? '游戏配置尚未保存' : '已保存');
+    status.textContent = text || (changed ? uiText('游戏配置尚未保存') : uiText('已保存'));
   }
   function renderIndex() {
     list.replaceChildren(...draft.map((game,i)=>{
       const btn = document.createElement('button');
       btn.setAttribute('aria-pressed',String(game.id===selected));
       btn.innerHTML = '<span>'+number(i)+'</span><b></b>';
-      btn.querySelector('b').textContent = game.name || '未命名';
+      btn.querySelector('b').textContent = game.name || uiText('未命名');
       btn.title = game.name;
       btn.onclick = ()=>{
         select(game.id);
@@ -52,21 +52,21 @@ function setupGameEditor(dialog, setBusy) {
     renderIndex();
     const index = draft.findIndex(g=>g.id===id), game = draft[index];
     if (!game) {
-      editor.textContent = '暂无游戏。点击「添加游戏」建立档案。';
+      editor.textContent = uiText('暂无游戏。点击「添加游戏」建立档案。');
       return;
     }
     editor.innerHTML = `<div class="settings-game">
-      <div class="config-section"><b>档案 ${number(index)}</b><span>GAME PROFILE</span></div>
-      <label>游戏名称<input class="setting-name" type="text"></label>
-      <label>启动位置<span class="path-field"><input class="setting-path" type="text" placeholder=".exe、.lnk 或 Steam 链接"><button class="browse secondary" type="button">浏览</button></span></label>
-      <div class="config-section"><b>进程与计时</b><span>WATCHER</span></div>
+      <div class="config-section"><b>${uiText('档案')} ${number(index)}</b><span>GAME PROFILE</span></div>
+      <label>${uiText('游戏名称')}<input class="setting-name" type="text"></label>
+      <label>${uiText('启动位置')}<span class="path-field"><input class="setting-path" type="text" placeholder="${uiText('.exe、.lnk 或 Steam 链接')}"><button class="browse secondary" type="button">${uiText('浏览')}</button></span></label>
+      <div class="config-section"><b>${uiText('进程与计时')}</b><span>WATCHER</span></div>
       <div class="watch-rule">
-        <label>游戏进程名<input class="process-name" type="text" placeholder="内置规则或 Game.exe" maxlength="255"></label>
-        <label>计时规则<select class="watch-mode"><option value="auto">计时并打卡</option><option value="time">仅计时</option><option value="off">关闭</option></select></label>
-        <label>打卡阈值（秒）<input class="daily-seconds" type="number" min="1" max="86400" step="1"></label>
+        <label>${uiText('游戏进程名')}<input class="process-name" type="text" placeholder="${uiText('内置规则或 Game.exe')}" maxlength="255"></label>
+        <label>${uiText('计时规则')}<select class="watch-mode"><option value="auto">${uiText('计时并打卡')}</option><option value="time">${uiText('仅计时')}</option><option value="off">${uiText('关闭')}</option></select></label>
+        <label>${uiText('打卡阈值（秒）')}<input class="daily-seconds" type="number" min="1" max="86400" step="1"></label>
       </div>
-      <div class="rule-tail"><span>进程名留空沿用内置规则。<br>计时器下次启动时读取新规则。</span>
-      <button type="button" class="delete">删除游戏</button></div>
+      <div class="rule-tail"><span>${uiText('进程名留空沿用内置规则。')}<br>${uiText('计时器下次启动时读取新规则。')}</span>
+      <button type="button" class="delete">${uiText('删除游戏')}</button></div>
     </div>`;
     const [name, path, exe, mode, seconds] = editor.querySelectorAll('input,select');
     name.value = game.name;
@@ -85,13 +85,13 @@ function setupGameEditor(dialog, setBusy) {
       game.dailySeconds = seconds.value ? Number(seconds.value) : null;
       const btn = list.children[index];
       btn.title = game.name;
-      btn.querySelector('b').textContent = game.name || '未命名';
+      btn.querySelector('b').textContent = game.name || uiText('未命名');
       feedback();
     }
     editor.oninput = update;
     editor.onchange = update;
     editor.querySelector('.browse').onclick = async()=>{
-      if (!DESKTOP) return notify('浏览程序需要桌面版，请手动填写路径。');
+      if (!DESKTOP) return notify(uiText('浏览程序需要桌面版，请手动填写路径。'));
       setBusy(true);
       status.textContent='正在选择程序…';
       try {
@@ -102,7 +102,7 @@ function setupGameEditor(dialog, setBusy) {
       finally { setBusy(false); }
     };
     editor.querySelector('.delete').onclick = ()=>{
-      if (!confirm('确定从配置中删除「'+game.name+'」？保存后会删除它的日常、周常历史、月卡、抽卡记录和启动路径。')) return;
+      if (!confirm(RhineI18n.japanese ? `「${game.name}」を削除しますか？保存するとデイリーとウィークリーの履歴、月パス、ガチャ記録、起動先も削除されます。` : RhineI18n.english ? 'Delete '+game.name+'? Saving removes its check-ins, pass, pulls and launch path.' : '确定从配置中删除「'+game.name+'」？保存后会删除它的日常、周常历史、月卡、抽卡记录和启动路径。')) return;
       draft.splice(index,1);
       select((draft[index] || draft[index-1])?.id);
       feedback();
@@ -129,13 +129,13 @@ function setupGameEditor(dialog, setBusy) {
     const games = draft.map(g=>({...g,name:g.name.trim()}));
     for (const game of games) {
       const exe = game.processName;
-      const invalid = !game.name ? ['.setting-name','请填写游戏名称'] :
+      const invalid = !game.name ? ['.setting-name',uiText('请填写游戏名称')] :
         exe && (!/^[^\\/:*?"<>|]+\.exe$/i.test(exe) || /^(launcher|hoyoplay)\.exe$/i.test(exe)) ?
-          ['.process-name','请填写游戏本体的进程名，例如 Game.exe'] :
+          ['.process-name',uiText('请填写游戏本体的进程名，例如 Game.exe')] :
         exe && games.some(g=>g!==game && g.processName.toLowerCase()===exe.toLowerCase()) ?
-          ['.process-name','这个进程已分配给其他游戏'] :
+          ['.process-name',uiText('这个进程已分配给其他游戏')] :
         !Number.isInteger(game.dailySeconds) || game.dailySeconds<1 || game.dailySeconds>86400 ?
-          ['.daily-seconds','打卡阈值请输入 1 至 86400 之间的整数'] : null;
+          ['.daily-seconds',uiText('打卡阈值请输入 1 至 86400 之间的整数')] : null;
       if (invalid) {
         select(game.id);
         editor.querySelector(invalid[0]).focus();
@@ -144,11 +144,11 @@ function setupGameEditor(dialog, setBusy) {
       }
     }
     setBusy(true);
-    feedback('正在保存游戏配置…');
+    feedback(uiText('正在保存游戏配置…'));
     try {
       await enqueueSave(gameProjection(games));
       reset();
-    } catch (error) { feedback('保存失败，草稿已保留。'+error.message); }
+    } catch (error) { feedback(uiText('保存失败，草稿已保留。')+error.message); }
     finally { setBusy(false); }
   };
   return {reset,dirty,feedback};
@@ -168,17 +168,36 @@ function setupTerminalSettings(dialog) {
     display();
   }
   const editor = setupGameEditor(dialog,setBusy);
+  const language = by('uiLanguage');
+  language.value = document.documentElement.lang;
+  language.onchange = async () => {
+    if (busy || editor.dirty() || window.terminalClosing) {
+      language.value = document.documentElement.lang;
+      return;
+    }
+    setBusy(true);
+    try {
+      await awaitPendingStateSaves();
+      await window.RhineLedger?.flushPending();
+      localStorage.setItem(RhineI18n.key, language.value);
+      location.reload();
+    } catch {
+      language.value = document.documentElement.lang;
+      setBusy(false);
+      status.textContent = uiText('切换语言失败，请确认数据已保存。');
+    }
+  };
   function switchTab(tab) {
     if (busy) return;
     if (editor.dirty() && tab.dataset.panel!=='games') {
-      editor.feedback('请先保存或撤销游戏配置');
+      editor.feedback(uiText('请先保存或撤销游戏配置'));
       return;
     }
     for (const item of tabs) item.setAttribute('aria-pressed', String(tab === item));
     for (const panel of dialog.querySelectorAll('.config-panel'))
       panel.hidden = panel.id !== (tab.dataset.panel === 'games' ? 'gamesConfig' : tab.dataset.panel);
-    if (!editor.dirty()) status.textContent = tab.dataset.panel==='games' ? '已保存' :
-      tab.dataset.panel==='storage' ? '导入前建议先备份存档' : '修改后自动保存';
+    if (!editor.dirty()) status.textContent = tab.dataset.panel==='games' ? uiText('已保存') :
+      tab.dataset.panel==='storage' ? uiText('导入前建议先备份存档') : uiText('修改后自动保存');
     dialog.querySelector('.config-panel:not([hidden])').scrollTop=0;
   }
   for (const tab of tabs) tab.onclick = () => switchTab(tab);
@@ -193,10 +212,10 @@ function setupTerminalSettings(dialog) {
     by('startup').disabled = busy || !canRegister;
     by('trayLogin').disabled = busy || !startup;
     by('legacyNotice').hidden = !legacy;
-    by('watchStatus').textContent = service;
-    by('steamStatus').textContent = steam || '暂无快照';
+    by('watchStatus').textContent = uiText(service);
+    by('steamStatus').textContent = uiText(steam) || uiText('暂无快照');
     by('dataDirectory').textContent = directory;
-    if (!canRegister && !by('general').hidden) status.textContent = '无法管理登录启动项，请检查权限或同名启动项。';
+    if (!canRegister && !by('general').hidden) status.textContent = uiText('无法管理登录启动项，请检查权限或同名启动项。');
   }
   async function load() {
     if (busy || !DESKTOP) return;
@@ -204,11 +223,11 @@ function setupTerminalSettings(dialog) {
     try {
       const result = await api('terminal');
       if (ticket !== generation) return;
-      if (!result.options) throw new Error('请完全退出后启动新版终端');
+      if (!result.options) throw new Error(uiText('请完全退出后启动新版终端'));
       current = result;
       display();
     } catch (error) {
-      if (ticket === generation && !editor.dirty()) status.textContent = '无法读取终端设置。' + error.message;
+      if (ticket === generation && !editor.dirty()) status.textContent = uiText('无法读取终端设置。') + error.message;
     }
   }
   by('settingsButton').onclick = () => {
@@ -216,11 +235,11 @@ function setupTerminalSettings(dialog) {
     switchTab(tabs[0]);
     display();
     dialog.showModal();
-    if (!DESKTOP) status.textContent = '请在桌面终端中管理系统设置。';
+    if (!DESKTOP) status.textContent = uiText('请在桌面终端中管理系统设置。');
     else load();
     refresh = setInterval(() => { if (!by('services').hidden) load(); }, 5000);
   };
-  const canClose = ()=>!busy && (!editor.dirty() || confirm('游戏配置尚未保存。放弃本次修改并关闭？'));
+  const canClose = ()=>!busy && (!editor.dirty() || confirm(uiText('游戏配置尚未保存。放弃本次修改并关闭？')));
   by('closeSettings').onclick=()=>{ if (canClose()) dialog.close(); };
   dialog.addEventListener('cancel', event => { if (!canClose()) event.preventDefault(); });
   dialog.addEventListener('close', () => { clearInterval(refresh); generation++; });
@@ -230,12 +249,12 @@ function setupTerminalSettings(dialog) {
       let key = input.id;
       const value = key === 'exitOnClose' ? input.value === 'exit' : input.checked;
       if (key === 'watcher' && value && current.legacy) {
-        if (!current.startup) { display(); status.textContent = '请先在常规中开启登录自启。'; return; }
-        if (!confirm('由终端接管计时？将移除本项目的 AutoDailyWatch 登录启动项，独立进程退出后自动接管。')) { display(); return; }
+        if (!current.startup) { display(); status.textContent = uiText('请先在常规中开启登录自启。'); return; }
+        if (!confirm(uiText('由终端接管计时？将移除本项目的 AutoDailyWatch 登录启动项，独立进程退出后自动接管。'))) { display(); return; }
         key = 'takeover';
       }
       setBusy(true);
-      status.textContent = '正在处理…';
+      status.textContent = uiText('正在处理…');
       try {
         if (input.dataset.storage) {
           await flushAssistantSave();
@@ -245,7 +264,7 @@ function setupTerminalSettings(dialog) {
         } else {
           if (key === 'watcher' || key === 'takeover') await flushAssistantSave();
           current = await api('terminal', {key,value});
-          status.textContent = '设置已保存';
+          status.textContent = uiText('设置已保存');
         }
       } catch (error) { status.textContent = error.message; }
       finally { setBusy(false); }

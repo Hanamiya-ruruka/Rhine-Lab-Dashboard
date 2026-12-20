@@ -95,3 +95,8 @@
   border: 0;
   border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
 }
+
+html:lang(ja) {
+  --cjk: "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif;
+  --display: "Montserrat", var(--cjk);
+}

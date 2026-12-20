@@ -1,5 +1,23 @@
 # Rhine Terminal 变更记录
 
+## v2.2 · 2026-12-21
+
+### 简体中文
+
+- **三语界面与手册**　从「设置 → 常规 → 界面语言」选择简体中文、English 或日本語，切换前等待日常与账本保存，托盘菜单、通知和桌面提示同步切换（语音保持英语）。[首页](README.md) 新增三语简介与本地 AI 助手接入说明，完整手册见 [简体中文](readme_CN.md)、[English](readme_EN.md) 和 [日本語](readme_JP.md)。
+- **游戏档案与卡池信息**　新增当期和下期 UP 角色、下期起止日期；截止日和下期区间只显示月日，存档保留年份。助手可用 [`set_pool_info`](tools/bionic/daily-helper/references/pool-CN.md) 更新指定字段，原有 `set_pool_date` 继续可用。
+- **音频与资源瘦身**　移除 38 个未被引用的旧版音频，将 128 个在用语音和音效转为 Ogg Opus（语音单声道、音效立体声），音频目录由 26.2 MB 缩减至 1.79 MB；宿主新增 `.ogg` MIME 支持并继续兼容自定义 `.wav`。清理未引用的演示 GIF 并压缩 `terminal-tour.gif`，仓库跟踪体积由约 47.3 MB 降至 11.0 MB。
+- **后台计时修复**　《白银之城》客户端退出后挂起残留按最后一次正常采样结算，不再虚增时长。
+- **开源协议**　项目协议更新为 GNU GPL v3.0。
+
+### English
+
+- **Trilingual UI & Guides**　Switch between Simplified Chinese, English, and Japanese under **Settings → General → Language**; tray menus, notifications, and desktop prompts follow the selection while voice lines remain in English. Updated [README.md](README.md) with trilingual overviews, local AI assistant highlights, and full manuals ([CN](readme_CN.md) / [EN](readme_EN.md) / [JP](readme_JP.md)).
+- **Game Profiles & Banners**　Added current and upcoming featured characters and next banner date ranges (displayed as month/day while keeping the year in storage). Local assistants can update individual fields via [`set_pool_info`](tools/bionic/daily-helper/references/pool-EN.md), with `set_pool_date` remaining compatible.
+- **Audio & Media Optimization**　Removed 38 unused legacy audio files and transcoded all 128 active voice lines and SFX to Ogg Opus (mono voices, stereo SFX), shrinking `web/audio` from 26.2 MB to 1.79 MB while keeping `.wav` MIME support for custom replacements. Removed unused demo GIFs and compressed `terminal-tour.gif`, reducing tracked repository size from ~47.3 MB to 11.0 MB.
+- **Watcher Fix**　Settles suspended *Silver Palace* client residue at the last live sample instead of over-counting playtime.
+- **License**　Switched the project license to GNU GPL v3.0.
+
 ## v2.1 · 2026-12-20
 
 - **后台计时**：`watcher-paths.json` 新增可选字段 `TRACK_ONLY`，列出的游戏只记时长、不进日常列表，也不必在终端里建游戏条目；这类游戏只出现在时长档案里，不触发打卡或任何写入。名单里写了不存在的规则名时启动报错，不会静默漏记。
@@ -17,7 +35,17 @@
 - 日常、账本和时长页都可以点击右上角时钟左侧的四角图标，或按 **F11** 在当前显示器上切换全屏。按 **Esc** 退出全屏，恢复原来的窗口位置、大小或最大化状态。
 - 收进托盘再唤回时保留全屏状态。完全退出后，下次启动也会沿用上次的显示模式。
 - 在隔离的 WinForms 和 WebView2 窗口中验证了快捷键、时长页图标对齐与点击、托盘恢复和启动状态记忆。尚未实测跨显示器切换。
-- [使用说明](README.md#反作弊与进程识别) 补充了 Watcher 的内置游戏规则、进程路径不可读时的排查方法和竞技游戏计时建议。
+- [使用说明](readme_CN.md#反作弊与进程识别) 补充了 Watcher 的内置游戏规则、进程路径不可读时的排查方法和竞技游戏计时建议。
+
+### 2026-12-15 · 白银之城退出残留
+
+- 白银之城游戏本体没有可见窗口、全部线程等待且至多一个线程未挂起时，连续观察 30 秒后按最后一次正常采样结算。新启动的计时器会直接忽略已挂起的旧实例。正常运行的另一实例仍会继续计时。
+- 只读取 Windows 进程状态，不终止游戏。保留原有退出打卡阈值和手动撤销保护。
+
+### 2026-12-15 · 核对自动打卡与中断恢复
+
+- 确认《白银之城》与其他游戏沿用相同规则。选择「计时并打卡」后，计时器在检测到游戏正常退出且时长达标时尝试打卡，默认阈值为 120 秒。
+- 若关机前未检测到游戏退出，重启后可根据最后一次有效采样恢复时长，不自动补勾日常。两种情况均已通过隔离模拟验证，未启动真实游戏复测。本次未改变运行逻辑。
 
 ### 2026-12-14 · 修复 Windows 关机被终端拦截
 
@@ -31,4 +59,4 @@
 - 长按莫比乌斯环切换至消费账本。长按时钟进入时长档案，可按游戏查看累计时间、最近会话和逐日趋势。
 - 设置页支持管理游戏、启动选项、托盘、备份迁移和本地助手权限。
 - 随附后台计时脚本。进程监视路径和 Steam 账号可按 Windows 用户单独配置。
-- 更新界面动效、语音与音效，并补充 [使用说明和 DIY 示例](README.md)。
+- 更新界面动效、语音与音效，并补充 [使用说明和 DIY 示例](readme_CN.md)。

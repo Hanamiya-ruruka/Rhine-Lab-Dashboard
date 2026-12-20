@@ -22,6 +22,7 @@ import re
 import secrets
 import socket
 import ssl
+import struct
 import sys
 from threading import Event, Thread
 import time
@@ -901,12 +902,75 @@ def process_snapshot():
         if ctypes.get_last_error() != ERROR_NO_MORE_FILES:
             return processes
         processes = _processes_from_rows(rows)
+        targets = {key for key, (game, _) in processes.items()
+                   if game == "白银之城" and key.name == "silverpalaceclient-win64-shipping.exe"}
+        if targets:
+            processes.suspended = suspended_clients(targets)
     except OSError:
         pass  # Keep an incomplete snapshot; the watcher skips interrupted sessions.
     finally:
         if not _close_handle(api, snapshot):
             processes.complete = False
     return processes
+
+
+def suspended_clients(targets):
+    """Read-only Windows x64 snapshot. Unknown layouts or access failures keep the match."""
+    if ctypes.sizeof(ctypes.c_void_p) != 8:
+        return set()
+    try:
+        user = ctypes.WinDLL("user32")
+        visible = set()
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def visit(hwnd, _):
+            pid = wintypes.DWORD()
+            if user.IsWindowVisible(wintypes.HWND(hwnd)):
+                user.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+                visible.add(pid.value)
+            return True
+
+        if not user.EnumWindows(visit, 0):
+            return set()
+        candidates = {(k.pid, k.born): k for k in targets if k.pid not in visible}
+        if not candidates:
+            return set()
+        query = ctypes.WinDLL("ntdll").NtQuerySystemInformation
+        size = 1024 * 1024
+        used = wintypes.ULONG()
+        while size <= 64 * 1024 * 1024:
+            buf = ctypes.create_string_buffer(size)
+            status = query(5, buf, size, ctypes.byref(used))  # SystemProcessInformation
+            if status == 0:
+                return suspended_rows(buf, used.value, candidates)
+            if status != -1073741820:  # STATUS_INFO_LENGTH_MISMATCH
+                break
+            size = max(size * 2, used.value + 65536)
+    except (OSError, AttributeError, struct.error, ctypes.ArgumentError):
+        pass
+    return set()
+
+
+def suspended_rows(buf, size, candidates):
+    # x64 SYSTEM_PROCESS_INFORMATION followed by SYSTEM_THREAD_INFORMATION[].
+    offset, found = 0, set()
+    while offset + 256 <= size <= len(buf):
+        step, count, born, pid = struct.unpack_from("<II24xQ40xQ", buf, offset)
+        end = offset + step if step else size
+        if end > size or offset + 256 + count * 80 > end:
+            return set()
+        key = candidates.get((pid, str(born)))
+        if key and count >= 10:
+            states = Counter(struct.unpack_from("<II", buf, offset + 256 + i * 80 + 68)
+                             for i in range(count))
+            # Waiting / Suspended or WrSuspended. Allow one other waiting thread.
+            if (states[5, 5] + states[5, 12] >= count - 1
+                    and all(state == 5 for state, _ in states)):
+                found.add(key)
+        if not step:
+            return found
+        offset = end
+    return set()
 
 
 class ProcessIdentity(NamedTuple):
@@ -923,6 +987,7 @@ class ProcessSnapshot(dict):
         self.present_pids = set()
         self.observations = {}  # Diagnostic evidence, including rows rejected below.
         self.unreadable_identities = set()
+        self.suspended = set()
         self.matches = {}
         self.complete = True
 
@@ -1035,6 +1100,7 @@ class Tracker:
         self.active = {}
         self.matches = {}
         self.last_poll = None
+        self.suspended_since = {}
 
     def write_heartbeat(self):
         """记录当前未结束的会话，供崩溃/断电后回收时长（不写自动勾选）。"""
@@ -1056,6 +1122,7 @@ class Tracker:
         self.games.clear()
         self.active.clear()
         self.matches.clear()
+        self.suspended_since.clear()
         self.last_poll = None
         self.write_heartbeat()
 
@@ -1076,10 +1143,22 @@ class Tracker:
         if self.last_poll is not None and tick - self.last_poll > self.max_gap:
             self.discard("monitoring_gap")
         self.last_poll = tick
+        # Hold an existing clock at its last healthy sample during confirmation.
+        # Never start a new clock for a client already suspended at watcher startup.
+        suspended = getattr(processes, "suspended", set())
+        self.suspended_since = {key: self.suspended_since.get(key, tick) for key in suspended}
+        ignored = {key for key, since in self.suspended_since.items()
+                   if key not in self.active or tick - since >= 30}
+        for key in ignored:
+            if key in self.active or self.suspended_since[key] == tick:
+                self.engine.store.diagnostic("suspended_client_ignored", game=processes[key][0],
+                                             pid=key.pid)
         # Build the whole game's membership before deciding whether it ended.
         # Removing A before adding B would falsely split a PID handoff.
         grouped = {}
         for identity, (game, exe) in processes.items():
+            if identity in ignored:
+                continue
             route = getattr(processes, "matches", {}).get(identity, "path")
             grouped.setdefault(game, {})[identity] = (exe, route)
         for identity, session in self.active.items():
@@ -1088,7 +1167,7 @@ class Tracker:
                 # Exact, previously verified identities can survive path loss.
                 grouped.setdefault(session.game, {})[identity] = ("", self.matches[identity])
 
-        present = getattr(processes, "present_pids", set())
+        present = getattr(processes, "present_pids", set()) - {key.pid for key in ignored}
         previous = {}
         for identity, session in self.active.items():
             previous.setdefault(session.game, set()).add(identity)
@@ -1116,7 +1195,7 @@ class Tracker:
                 reason = None
                 if session.uncertain_pids or reused and any(i[0] in present for i in old):
                     reason = "process_identity_changed_or_path_unavailable"
-                if not current and any(i in processes for i in old):
+                if not current and any(i in processes and i not in ignored for i in old):
                     reason = "process_match_changed"
                 self.end(session, reason)
                 del self.games[game]
@@ -1140,7 +1219,8 @@ class Tracker:
             # count never enters elapsed time: this is one monotonic wall clock.
             session.match = ("path" if any(route == "path" for _, route in members.values())
                              else "name_fallback")
-            session.last, session.last_tick = now, tick
+            if not suspended.issuperset(members):
+                session.last, session.last_tick = now, tick
         self.active, self.matches = active, matches
         self.write_heartbeat()
 

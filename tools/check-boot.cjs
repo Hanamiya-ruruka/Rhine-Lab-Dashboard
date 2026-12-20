@@ -25,7 +25,7 @@ async function check(browser) {
     }
     if (pathname==='/api/assistant/poll') return route.abort();
     if (pathname.startsWith('/api/')) return route.fulfill({json:{ok:true,entries:[],prefs:{'rhine.audio':muted?'0':'1'}}});
-    if (/^\/(?:[\w.-]+\.(?:html|js|css)|audio\/(?:voices\.json|v2_[\w-]+\.wav))$/.test(pathname))
+    if (/^\/(?:[\w.-]+\.(?:html|js|css)|audio\/(?:voices\.json|v2_[\w-]+\.(?:ogg|wav)))$/.test(pathname))
       return route.fulfill({path:path.join(__dirname,'../web',pathname)});
     return route.abort();
   });

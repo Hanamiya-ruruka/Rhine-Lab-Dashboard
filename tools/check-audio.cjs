@@ -31,7 +31,7 @@ async function check(browser) {
     if (p === '/api/exit') exit=true;
     if (p.startsWith('/api/')) return json({ok:true,entries:[],prefs:{'rhine.audio':'1'}});
     if (p === '/data/playtime.json') return json({ok:!badSnapshot,steam:{solo:games.map(g=>({name:g.name,hours:4}))}});
-    if (/^\/(?:[\w.-]+\.(?:html|js|css)|audio\/[\w.-]+\.(?:wav|json))$/.test(p))
+    if (/^\/(?:[\w.-]+\.(?:html|js|css)|audio\/[\w.-]+\.(?:ogg|wav|json))$/.test(p))
       return route.fulfill({path:path.join(__dirname,'../web',p)});
     return route.abort();
   });

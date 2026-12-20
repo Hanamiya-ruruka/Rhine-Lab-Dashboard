@@ -51,7 +51,7 @@
   function setLog(expanded) {
     if (expanded === (logButton.getAttribute('aria-expanded') === 'true')) return;
     logButton.setAttribute('aria-expanded', String(expanded));
-    logButton.textContent = expanded ? '收起 −' : '展开 ＋';
+    logButton.textContent = expanded ? uiText('收起 −') : uiText('展开 ＋');
     logButton.closest('.stage-console').classList.toggle('expanded', expanded);
     renderDailyLog();
     document.getElementById('fakeTerminalFeed').scrollTop = 0;
@@ -168,7 +168,15 @@
     document.getElementById('daily-total').textContent = total;
     document.getElementById('weekly-total').textContent = total;
     const note = document.getElementById('summary');
-    if (!total) note.textContent = '还没有游戏。打开「设置」添加，或在设置里恢复默认。';
+    if (RhineI18n.japanese) {
+      note.textContent = !total ? '設定からゲームを追加してください。' : daily === total ?
+        '今日のデイリーはすべて完了。あとはご自由に。' : `今日のデイリーはあと${total - daily}本です。`;
+    } else if (RhineI18n.english) {
+      const left = total - daily;
+      note.textContent = !total ? 'Add games in Settings.' : left ?
+        left + (left === 1 ? ' check-in left today.' : ' check-ins left today.') : 'All done. The rest of the day is yours.';
+    }
+    else if (!total) note.textContent = '还没有游戏。打开「设置」添加，或在设置里恢复默认。';
     else if (daily === total) note.textContent = '今日已完成，剩下的时间留给自己。';
     else note.textContent = `还有 ${total - daily} 款游戏的日常待完成。`;
   }
@@ -262,9 +270,9 @@
       g.querySelector('.pver').textContent = game.name.trim();
       const pct = days == null ? 0 : Math.max(0, Math.min(100, 100 * days / VERSION_CYCLE_DAYS));
       g.classList.toggle('is-low', days != null && days >= 0 && days < 5);
-      g.querySelector('.pdays').textContent = empty ? '＋ 设置' : days < 0 ? '已结束' : days == null ? '未设置' : days + '天';
+      g.querySelector('.pdays').textContent = empty ? uiText('＋ 设置') : days < 0 ? uiText('已结束') : days == null ? uiText('未设置') : days + uiText('天');
       const label = [code, g.querySelector('.pver').textContent, g.querySelector('.pdays').textContent];
-      if (g.classList.contains('is-done')) label.push('日常已完成');
+      if (g.classList.contains('is-done')) label.push(uiText('日常已完成'));
       if (days != null && days >= 0) label.push(Math.round(pct) + '%');
       setGauge(g, '.version-arc', pct);
       for (const [key, txtSel, w] of [['character', '.c-txt', character], ['banner', '.w-txt', banner]]) {
@@ -273,10 +281,10 @@
         const text = g.querySelector(txtSel);
         text.textContent = w.total > 0 ? `${w.pulls}/${w.total}` : w.pulls ? `${w.pulls}/—` : '—';
         text.parentElement.classList.toggle('guaranteed', w.guaranteed);
-        text.parentElement.title = w.guaranteed ? '大保底' : '';
-        label.push((key === 'character' ? '角色 ' : '武器 ') + text.textContent + text.parentElement.title);
+        text.parentElement.title = w.guaranteed ? uiText('大保底') : '';
+        label.push((key === 'character' ? uiText('角色 ') : uiText('武器 ')) + text.textContent + text.parentElement.title);
       }
-      g.title = label.join(' · ') + ' · 查看档案';
+      g.title = label.join(' · ') + ' · '+uiText('查看档案');
       g.setAttribute('aria-label', g.title);
     });
   }
@@ -304,7 +312,7 @@
     const visible = nodes.filter(n => !n.hidden);
     const empty = document.getElementById('rosterEmpty');
     empty.hidden = visible.length > 0;
-    empty.textContent = nodes.length ? '今日日常已完成' : '请在设置中添加游戏';
+    empty.textContent = nodes.length ? uiText('今日日常已完成') : uiText('请在设置中添加游戏');
     filterBadge.textContent = todo ? 'PENDING' : 'ALL';
     for (const el of calloutLinesSvg.children) el.classList.toggle('is-filtered-out', !!nodes[el.dataset.idx]?.hidden);
     const source = archive.querySelector('[data-id]:focus, [data-id]:hover');
@@ -404,7 +412,7 @@
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || '日志接口失败');
+    if (!response.ok) throw new Error(result.error || uiText('日志接口失败'));
     return result;
   }
   function loadLocalLog() {
@@ -420,12 +428,12 @@
     const expanded = logButton.getAttribute('aria-expanded') === 'true';
     const list = dailyLogCache.slice(expanded ? 0 : -2).reverse();
     if (!list.length) {
-      feed.innerHTML = '<div class="console-line"><span>IDLE · 勾选任意游戏的「日常」即写入日志</span><span>STANDBY</span></div>';
+      feed.innerHTML = '<div class="console-line"><span>'+uiText('IDLE · 勾选任意游戏的「日常」即写入日志')+'</span><span>STANDBY</span></div>';
       return;
     }
     feed.innerHTML = list.map(e => {
       const done = e.act === '完成';
-      const label = done ? (e.src === 'auto' ? '自动完成' : '日常完成') : '已撤销';
+      const label = done ? (e.src === 'auto' ? uiText('自动完成') : uiText('日常完成')) : uiText('已撤销');
       return `<div class="console-line"><span><b class="c-tag">[${e.time}]</b> ${e.code} ${escapeHtml(e.name)} · ${label}</span><span>${e.date}</span></div>`;
     }).join('');
   }
@@ -946,7 +954,7 @@
         label.dataset.idx = String(idx);
         label.style.display = 'none';
         label.textContent = 'SEC.' + codeStr + (dailyChecked ? ' ✓' : '');
-        label.setAttribute('aria-label', gameName + (dailyChecked ? ' 日常已完成' : ' 日常未完成'));
+        label.setAttribute('aria-label', gameName + (dailyChecked ? uiText(' 日常已完成') : uiText(' 日常未完成')));
         label.classList.toggle('completed', dailyChecked);
         label.setAttribute('x', pos.cardX + (pos.side === 'left' ? -1 : 1) * (dailyChecked ? 4 : 10));
         label.setAttribute('y', pos.cardY + 6);
@@ -969,20 +977,20 @@
       node.setAttribute('role', 'listitem');
       const canLaunch = !!game.launchPath;
       node.innerHTML = `
-        <button type="button" class="node-main-click" title="查看与编辑档案">
+        <button type="button" class="node-main-click" title="${uiText('查看与编辑档案')}">
           <span class="file-number">${codeStr}</span>
           <span class="file-info"><strong>${escapeHtml(gameName)}</strong>
-          <small><span class="weekly-state" title="周常${weeklyChecked?'已完成':'未完成'}">周常 <span>${weeklyChecked ? '已完成' : '未完成'}</span></span>　月卡 ${monthDays} 天</small></span>
+          <small><span class="weekly-state" title="${uiText('周常')}${weeklyChecked?uiText('已完成'):uiText('未完成')}">${uiText('周常')} <span>${weeklyChecked ? uiText('已完成') : uiText('未完成')}</span></span>　${uiText('月卡')} ${monthDays} ${uiText('天')}</small></span>
         </button>
-        <button type="button" class="q-daily" aria-pressed="${dailyChecked}" title="切换日常完成状态">${dailyChecked ? '<svg class="daily-tick" viewBox="0 0 14 12" aria-hidden="true"><path pathLength="1" d="M1 6L5 10L13 2"/></svg> 已完成' : '完成日常'}</button>
-        <button type="button" class="q-launch" title="启动游戏" aria-label="启动游戏" ${canLaunch ? '' : 'disabled'}>▶</button>
+        <button type="button" class="q-daily" aria-pressed="${dailyChecked}" title="${uiText('切换日常完成状态')}">${dailyChecked ? '<svg class="daily-tick" viewBox="0 0 14 12" aria-hidden="true"><path pathLength="1" d="M1 6L5 10L13 2"/></svg> '+uiText('已完成') : uiText('完成日常')}</button>
+        <button type="button" class="q-launch" title="${uiText('启动游戏')}" aria-label="${uiText('启动游戏')}" ${canLaunch ? '' : 'disabled'}>▶</button>
       `;
       const main = node.querySelector('.node-main-click');
-      main.title = gameName + ' · 查看与编辑档案';
-      node.querySelector('.q-daily').setAttribute('aria-label', gameName + ' 日常完成');
+      main.title = gameName + ' · '+uiText('查看与编辑档案');
+      node.querySelector('.q-daily').setAttribute('aria-label', gameName + uiText(' 日常完成'));
       const launch = node.querySelector('.q-launch');
-      launch.setAttribute('aria-label', '启动 ' + gameName);
-      launch.title = canLaunch ? '启动 ' + gameName : '请在设置中添加启动位置';
+      launch.setAttribute('aria-label', uiText('启动 ') + gameName);
+      launch.title = canLaunch ? uiText('启动 ') + gameName : uiText('请在设置中添加启动位置');
       main.addEventListener('click', () => selectFile(game.id, null));
       node.querySelector('.q-daily').addEventListener('click', () => toggleDaily(game.id));
       launch.addEventListener('click', () => launchSelected(game.id));
@@ -1102,23 +1110,23 @@
 
   // Controls stay mounted across native summary and roster refreshes.
   const spec = id => document.getElementById(id);
-  const poolNames = {character:'角色', banner:'武器'};
+  const poolNames = {character:uiText('角色'), banner:uiText('武器')};
   for (const [pool, name] of Object.entries(poolNames)) {
     const block = document.createElement('div');
     block.className = 'spec-wish-block';
     block.dataset.pool = pool;
     block.innerHTML = `
       <button class="spec-reading" aria-controls="spec-${pool}" aria-expanded="false">
-        <strong>${name}池</strong><small></small><b></b>
+        <strong>${name}${uiText('池')}</strong><small></small><b></b>
       </button>
       <div id="spec-${pool}" class="spec-editor" hidden>
         <div class="spec-wish-controls">
           <button data-step="-10">−10</button><button data-step="-1">−1</button>
-          <input type="number" class="w-cur" min="0" max="99999" required aria-label="${name}已垫抽数">
+          <input type="number" class="w-cur" min="0" max="99999" required aria-label="${name}${uiText('已垫抽数')}">
           <button data-step="1" class="w-p1">+1</button><button data-step="10" class="w-p10">+10</button>
         </div>
-        <label>目标 <input type="number" class="w-fix" min="0" max="99999" placeholder="未设" aria-label="${name}目标总抽数"></label>
-        <button class="spec-pity-toggle">大保底</button><small>切换后抽数归零</small>
+        <label>${uiText('目标')} <input type="number" class="w-fix" min="0" max="99999" placeholder="${uiText('未设')}" aria-label="${name}${uiText('目标总抽数')}"></label>
+        <button class="spec-pity-toggle">${uiText('大保底')}</button><small>${uiText('切换后抽数归零')}</small>
       </div>`;
     spec('specPools').appendChild(block);
   }
@@ -1130,6 +1138,14 @@
       toggle.setAttribute('aria-expanded', String(!editor.hidden));
     }
     if (id) {
+      if (id === 'specLineupEditor') {
+        const game = gameById(selectedId);
+        spec('specCurrentUp').value = game.currentUp;
+        spec('specNextStart').value = game.nextStart;
+        spec('specNextEnd').value = game.nextEnd;
+        spec('specNextEnd').min = game.nextStart || '0001-01-01';
+        spec('specNextUp').value = game.nextUp;
+      }
       if (id === 'specDateEditor') spec('specEndDate').value = gameById(selectedId).versionEndDate;
       spec(id).querySelector('input').focus({preventScroll:true});
       spec(id).scrollIntoView({block:'nearest'});
@@ -1140,31 +1156,38 @@
   function syncReadings(game, reset) {
     if (!game) return;
     if (reset || document.activeElement !== specimenTitle) specimenTitle.textContent = game.name;
-    specimenTitle.title = game.name + ' · 点击改名';
+    specimenTitle.title = game.name + ' · '+uiText('点击改名');
     specimenStatusTag.textContent = game.daily ? 'STATUS // ARCHIVED' : 'STATUS // ACTIVE';
     specimenLaunchBtn.disabled = !game.launchPath;
-    spec('specLaunchHint').textContent = game.launchPath ? 'GAME  /  ' + pad(selectedIndex+1) : '未配置启动位置，请在设置中添加';
+    spec('specLaunchHint').textContent = game.launchPath ? 'GAME  /  ' + pad(selectedIndex+1) : uiText('未配置启动位置，请在设置中添加');
     for (const [id, checked] of [['specDailyBtn',game.daily], ['specWeeklyBtn',game.weekly]]) {
       const button = spec(id);
       button.classList.toggle('checked', checked);
       button.setAttribute('aria-pressed', String(checked));
-      button.querySelector('span').textContent = checked ? '已完成' : '未完成';
+      button.querySelector('span').textContent = checked ? uiText('已完成') : uiText('未完成');
     }
     const setValue = (input, value) => {
       if (reset || document.activeElement !== input) input.value = value;
     };
-    spec('specEditDaysBtn').querySelector('strong').textContent = game.cardLeft + ' 天';
+    spec('specEditDaysBtn').querySelector('strong').textContent = game.cardLeft + uiText(' 天');
     setValue(spec('specCardDays'), game.cardLeft);
     const dateBtn = spec('specEditDateBtn');
-    dateBtn.querySelector('strong').textContent = game.versionEndDate.replaceAll('-','.') || '设置日期';
+    dateBtn.querySelector('strong').textContent = game.versionEndDate.slice(5).replace('-','.') || uiText('设置日期');
     dateBtn.querySelector('small').textContent = game.versionEndDate ? versionCountdown(game.versionEndDate) : '';
+    for (const [id, name] of [['specCurrentName', game.currentUp], ['specNextName', game.nextUp]]) {
+      const field = spec(id);
+      field.title = name;
+      field.textContent = name || '—';
+    }
+    spec('specNextTime').textContent = [game.nextStart,game.nextEnd]
+      .map(date => date.slice(5).replace('-','.') || '··.··').join('–');
     for (const block of specimenBody.querySelectorAll('[data-pool]')) {
       const {pulls, total, guaranteed} = readWish(game, block.dataset.pool);
       const level = total ? Math.min(100, 100 * pulls / total) : 0;
       block.style.setProperty('--level', level + '%');
       block.querySelector('.spec-reading b').textContent = pulls + ' / ' + (total || '—');
-      block.querySelector('.spec-reading small').textContent = (guaranteed ? '大保底　' : '') +
-        (total ? pulls >= total ? '目标达成' : '还差 ' + (total-pulls) + ' 抽' : '设置目标');
+      block.querySelector('.spec-reading small').textContent = (guaranteed ? uiText('大保底　') : '') +
+        (total ? pulls >= total ? uiText('目标达成') : RhineI18n.japanese ? `天井まであと${total-pulls}回` : uiText('还差 ') + (total-pulls) + uiText(' 抽') : uiText('设置目标'));
       setValue(block.querySelector('.w-cur'), pulls);
       setValue(block.querySelector('.w-fix'), total);
       for (const button of block.querySelectorAll('[data-step]'))
@@ -1203,6 +1226,23 @@
     if (game) applyWeekly(game.id, !game.weekly);
   };
   spec('specTopupBtn').onclick = () => applyTopup(selectedId);
+  spec('specNextStart').oninput = event => {
+    spec('specNextEnd').min = event.target.value || '0001-01-01';
+  };
+  spec('specSaveLineup').onclick = () => {
+    const game = gameById(selectedId);
+    const start = spec('specNextStart');
+    const end = spec('specNextEnd');
+    if (!game || !start.reportValidity() || !end.reportValidity()) return;
+    game.currentUp = spec('specCurrentUp').value.trim();
+    game.nextStart = start.value;
+    game.nextEnd = end.value;
+    game.nextUp = spec('specNextUp').value.trim();
+    save();
+    render();
+    showEditor(null);
+    spec('specLineupBtn').focus();
+  };
   function commitDate(clear) {
     const date = spec('specEndDate');
     if (!clear && !date.reportValidity()) return;
@@ -1234,6 +1274,7 @@
     if (event.key !== 'Enter' || !event.target.matches('input')) return;
     event.preventDefault();
     if (event.target.id === 'specEndDate') commitDate(false);
+    else if (event.target.closest('#specLineupEditor')) spec('specSaveLineup').click();
     else event.target.blur();
   });
   specimenBody.addEventListener('change', event => {

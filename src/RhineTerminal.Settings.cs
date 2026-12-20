@@ -24,7 +24,7 @@ public partial class RhineTerminal
     void LoadTerminalOptions()
     {
         options = File.Exists(OptionsFile) ? Json().Deserialize<TerminalOptions>(File.ReadAllText(OptionsFile)) : new TerminalOptions();
-        if (options == null) throw new InvalidDataException("终端设置无法读取");
+        if (options == null) throw new InvalidDataException(Ui("终端设置无法读取"));
     }
     static string ReadRun(string key)
     {
@@ -61,11 +61,11 @@ public partial class RhineTerminal
 
     async Task<ApiResult> ChangeOptions(string body)
     {
-        if (optionsBusy || storageBusy || exitRequested) throw new Exception("终端正忙，请稍后重试");
+        if (optionsBusy || storageBusy || exitRequested) throw new Exception(Ui("终端正忙，请稍后重试"));
         var request = Json().DeserializeObject(body) as System.Collections.Generic.Dictionary<string, object>;
         object value;
         if (request == null || !request.TryGetValue("value", out value) || !(value is bool))
-            throw new Exception("设置值无效");
+            throw new Exception(Ui("设置值无效"));
         bool on = (bool)value;
         string key = AssistantString(request, "key");
         optionsBusy = true;
@@ -77,7 +77,7 @@ public partial class RhineTerminal
                 {
                     var entry = run.GetValue(StartupName);
                     if (entry != null && !SameCommand(entry as string, StartupCommand))
-                        throw new Exception("同名启动项指向其他程序，请先检查 Windows 启动设置");
+                        throw new Exception(Ui("同名启动项指向其他程序，请先检查 Windows 启动设置"));
                     if (on) run.SetValue(StartupName, StartupCommand);
                     else run.DeleteValue(StartupName, false);
                 }
@@ -90,20 +90,20 @@ public partial class RhineTerminal
                 case "trayLogin": next.trayLogin = on; break;
                 case "animation": next.animation = on; break;
                 case "watcher":
-                    if (on && LegacyStartup()) throw new Exception("请先确认接管独立启动项");
+                    if (on && LegacyStartup()) throw new Exception(Ui("请先确认接管独立启动项"));
                     next.watcher = on;
                     if (!on) await StopWatcher();
                     break;
                 case "takeover":
                     if (!File.Exists(Path.Combine(root, "services", "RhineWatcher.exe")) &&
                         !File.Exists(Path.Combine(LegacyWatcher, "auto_daily.py")))
-                        throw new Exception("计时服务文件缺失，已保留独立启动项");
-                    if (!on || !LegacyStartup()) throw new Exception("旧启动项已发生变化，请重新检查");
+                        throw new Exception(Ui("计时服务文件缺失，已保留独立启动项"));
+                    if (!on || !LegacyStartup()) throw new Exception(Ui("旧启动项已发生变化，请重新检查"));
                     if (!SameCommand(ReadRun(StartupName), StartupCommand))
-                        throw new Exception("请先开启终端登录自启，以免下次登录漏记时长");
+                        throw new Exception(Ui("请先开启终端登录自启，以免下次登录漏记时长"));
                     next.watcher = true;
                     break;
-                default: throw new Exception("未知设置");
+                default: throw new Exception(Ui("未知设置"));
             }
             WriteAtomic(OptionsFile, Json().Serialize(next));
             if (key == "takeover")
@@ -112,7 +112,7 @@ public partial class RhineTerminal
                 {
                     using (var run = Registry.CurrentUser.OpenSubKey(RunKey, true))
                     {
-                        if (!LegacyStartup()) throw new Exception("启动项已变更");
+                        if (!LegacyStartup()) throw new Exception(Ui("启动项已变更"));
                         run.DeleteValue("AutoDailyWatch");
                     }
                 }

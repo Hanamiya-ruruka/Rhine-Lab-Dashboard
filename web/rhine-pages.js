@@ -118,7 +118,7 @@ function revealArchiveCards(list, delay = 90) {
     if (form === 'turbine') {
       const back = document.getElementById('tel-rhine-return');
       back.dataset.origin = outgoingForm;
-      back.textContent = outgoingForm === 'dna' ? '← 返回账本' : '← 返回日常';
+      back.textContent = outgoingForm === 'dna' ? uiText('← 返回账本') : uiText('← 返回日常');
     }
     pages[form].inert = false;
     pages[form].setAttribute('data-visible', '');
@@ -200,7 +200,7 @@ function revealArchiveCards(list, delay = 90) {
     for (const button of shell.querySelectorAll('[data-jump]')) {
       button.onclick=()=>motif.rotate(button.dataset.jump);
     }
-    document.getElementById('tel-holdHint').textContent='选择游戏查看时长分析';
+    document.getElementById('tel-holdHint').textContent=uiText('选择游戏查看时长分析');
     document.getElementById('tel-turnSurface').hidden=true;
     setDailyDormant(form!=='mobius');
     onRotation();
@@ -242,20 +242,20 @@ function revealArchiveCards(list, delay = 90) {
   let readFailed = false;
   function updateInstrument() {
     timed.classList.toggle('fault', readFailed);
-    byId('warningPlaque').textContent = readFailed ? '读取失败 · 点击同步重试' : '快照已载入';
-    if (readFailed) byId('syncDataBtn').textContent = '重试同步';
+    byId('warningPlaque').textContent = readFailed ? uiText('读取失败 · 点击同步重试') : uiText('快照已载入');
+    if (readFailed) byId('syncDataBtn').textContent = uiText('重试同步');
     motif?.setTimeFault?.(readFailed);
-    byId('activeFocusReadout').textContent = readFailed ? 'SYNC FAILED   /   快照读取失败' : focusLabel;
+    byId('activeFocusReadout').textContent = readFailed ? uiText('SYNC FAILED   /   快照读取失败') : focusLabel;
   }
   let playtimeSignature = null;
   let syncInFlight = false;
 
   function activityTime(ms) {
-    if (ms === 0) return '0 分钟';
-    if (ms < 60000) return '<1 分钟';
+    if (ms === 0) return uiText('0 分钟');
+    if (ms < 60000) return uiText('<1 分钟');
     const minutes = Math.round(ms / 60000);
-    return minutes < 60 ? minutes+' 分钟' :
-      Math.floor(minutes/60)+' 时 '+String(minutes%60).padStart(2,'0')+' 分';
+    return minutes < 60 ? minutes+uiText(' 分钟') :
+      Math.floor(minutes/60)+uiText(' 时 ')+String(minutes%60).padStart(2,'0')+uiText(' 分');
   }
 
   function readActivity(activity, game) {
@@ -272,8 +272,8 @@ function revealArchiveCards(list, delay = 90) {
     const windows = [1,7,30].map(days=>activityTime(sum(days)));
     const active = daily.filter(n=>n>0).length;
     const partial = !!p.partial;
-    const summary = (partial?'部分记录，':'')+key+' 当日 '+windows[0]+'，近 7 日 '+windows[1]+
-      '，近 30 日 '+windows[2]+'，活跃 '+active+' 天';
+    const summary = (partial?uiText('部分记录，'):'')+key+uiText(' 当日 ')+windows[0]+uiText('，近 7 日 ')+windows[1]+
+      uiText('，近 30 日 ')+windows[2]+uiText('，活跃 ')+active+uiText(' 天');
     return {key, daily, windows, active, partial, summary, last:p.lastMs, longest:p.longestMs,
       lastEnd:p.lastEnd, sessions:p.knownSessions, minutes:p.knownMs/60000};
   }
@@ -284,7 +284,7 @@ function revealArchiveCards(list, delay = 90) {
     syncInFlight = true;
     const syncButton = byId('syncDataBtn');
     syncButton.disabled = true;
-    syncButton.textContent = '同步中…';
+    syncButton.textContent = uiText('同步中…');
     try {
       const response = await fetch(`data/playtime.json?_=${Date.now()}`, { cache: 'no-store' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -310,14 +310,14 @@ function revealArchiveCards(list, delay = 90) {
         })));
       // A missing source or an incomplete Steam scan is not an untrack request.
       const generatedAt = typeof data.generatedAt === 'string' ? Date.parse(data.generatedAt) : NaN;
-      const updated = Number.isFinite(generatedAt) ? new Date(generatedAt).toLocaleString('zh-CN', {
+      const updated = Number.isFinite(generatedAt) ? new Date(generatedAt).toLocaleString(RhineI18n.locale, {
         timeZone: 'Asia/Tokyo', hour12: false,
-      }) + ' JST' : '生成时间未知';
+      }) + ' JST' : uiText('生成时间未知');
       const stale = Number.isFinite(generatedAt) && Date.now() - generatedAt > 180000;
       const recovered = readFailed;
       readFailed = false;
-      if (recovered) writeAuditLogs([{time:getTimestamp(), text:'时长快照已恢复', code:'[RESTORED]'}]);
-      byId('playtimeStatus').textContent = updated + (stale ? ' · 快照较旧' : '');
+      if (recovered) writeAuditLogs([{time:getTimestamp(), text:uiText('时长快照已恢复'), code:'[RESTORED]'}]);
+      byId('playtimeStatus').textContent = updated + (stale ? uiText(' · 快照较旧') : '');
       renderAll();
       announce?.('sync');
       // 外部 watcher 每分钟回报一次：数据变动时记审计日志；手动点 SYNC 无论是否变化都给明确回执
@@ -327,24 +327,24 @@ function revealArchiveCards(list, delay = 90) {
         playtimeSignature = signature;
         writeAuditLogs([{
           time: getTimestamp(),
-          text: first ? `遥测同步完成 · ${games.length} 条记录` : `时长回报更新 · ${games.length} 条记录`,
+          text: RhineI18n.japanese ? (first ? "読み込み完了 · " : "プレイ時間を更新 · ") + games.length + "件" : RhineI18n.english ? (first ? "Snapshot loaded · " : "Updated · ") + games.length + " records" : first ? `遥测同步完成 · ${games.length} 条记录` : `时长回报更新 · ${games.length} 条记录`,
           code: first ? '[SYNC OK]' : '[REPORT]',
         }]);
       } else if (manual) {
         writeAuditLogs([{
           time: getTimestamp(),
-          text: `手动同步完成 · ${games.length} 条记录（无新变化）`,
+          text: RhineI18n.japanese ? `同期完了 · ${games.length}件（変更なし）` : RhineI18n.english ? "Synced · No changes" : `手动同步完成 · ${games.length} 条记录（无新变化）`,
           code: '[SYNC OK]',
         }]);
       }
     } catch {
       announce?.('syncFailed');
       readFailed = true;
-      byId('playtimeStatus').textContent = playtimeSignature === null ? '暂无可用快照' : '保留上次成功读取的时长';
-      writeAuditLogs([{ time: getTimestamp(), text: '遥测快照读取失败', code: '[SYNC FAIL]', crit: true }]);
+      byId('playtimeStatus').textContent = playtimeSignature === null ? uiText('暂无可用快照') : uiText('保留上次成功读取的时长');
+      writeAuditLogs([{ time: getTimestamp(), text: uiText('遥测快照读取失败'), code: '[SYNC FAIL]', crit: true }]);
     } finally {
       syncButton.disabled = false;
-      syncButton.textContent = '同步时长';
+      syncButton.textContent = uiText('同步时长');
       updateInstrument();
       syncInFlight = false;
     }
@@ -358,7 +358,7 @@ function revealArchiveCards(list, delay = 90) {
     if (manual && value !== turn && value % 2) window.RhineAudio?.voice('analysis');
     turn = value;
     motif?.setArchiveTurn?.(turn);
-    byId('flip').textContent = turn % 2 ? '翻至正面' : '翻至分析';
+    byId('flip').textContent = turn % 2 ? uiText('翻至正面') : uiText('翻至分析');
   }
   let fromCatalog = false;
   function lockGame(id, viaCatalog = false) {
@@ -370,7 +370,7 @@ function revealArchiveCards(list, delay = 90) {
     timed.toggleAttribute('data-locked',!!id);
     inspector.hidden = !id;
     byId('holdHint').hidden = !!id;
-    byId('release').firstChild.textContent = fromCatalog ? '返回检索 ' : '解锁 ';
+    byId('release').firstChild.textContent = fromCatalog ? uiText('返回检索 ') : uiText('解锁 ');
     if (refresh) renderIndexes(games.reduce((sum,g)=>sum+g.hours,0));
     showTurn(id ? 1 : 0, false);
     if (id) window.RhineAudio?.voice('lock');
@@ -422,16 +422,16 @@ function revealArchiveCards(list, delay = 90) {
   }
   for (const name of ['pointerup','pointercancel','lostpointercapture']) surface.addEventListener(name,finishDrag);
   let focusLabel = '';
-  const hours = n => n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+  const hours = n => n.toLocaleString(RhineI18n.locale, {minimumFractionDigits:2, maximumFractionDigits:2});
   const itemOf = el => el instanceof Element && el.closest('.time-banks [data-game-id]');
   function durationText(game) {
     const sessions = game.activity?.sessions ?? game.sessions;
     if (Number.isFinite(sessions) && sessions>0) {
       const average = (game.activity?.minutes ?? game.hours*60)/sessions;
-      return sessions+' 场  /  场均 '+(average>0 && average<1 ? '<1' : Math.round(average))+' 分钟';
+      return RhineI18n.count(sessions,'场')+(RhineI18n.japanese?'  /  平均 ':RhineI18n.english?'  /  avg. ':'  /  场均 ')+(average>0 && average<1 ? '<1' : Math.round(average))+uiText(' 分钟');
     }
     const m = Math.round(game.hours*60);
-    return Math.floor(m/1440)+' 天 '+Math.floor(m/60)%24+' 小时 '+m%60+' 分钟';
+    return Math.floor(m/1440)+uiText(' 天 ')+Math.floor(m/60)%24+uiText(' 小时 ')+m%60+uiText(' 分钟');
   }
   function highlightGame(id) {
     const focus = detailEl().classList.contains('open') ? detailGameId : (selectedGameId || id);
@@ -473,14 +473,15 @@ function revealArchiveCards(list, delay = 90) {
         el.setAttribute('aria-pressed', String(selectedGameId === el.dataset.gameId));
     }
     const summary = selectedGameId && heroMeta ?
-      `${heroMeta.title}，${heroMeta.hoursText} 小时，组内第 ${heroMeta.rank} 名，组内占比 ${heroMeta.share.toFixed(1)}%，总时长占比 ${heroMeta.totalShare.toFixed(1)}%，${heroMeta.durationText}` + (heroMeta.activity ? '，'+heroMeta.activity.summary : '') : '';
+      RhineI18n.japanese ? [heroMeta.title, heroMeta.hoursText+"時間", "グループ内"+heroMeta.rank+"位", heroMeta.durationText, heroMeta.activity?.summary].filter(Boolean).join("、") :
+      RhineI18n.english ? [heroMeta.title, heroMeta.hoursText+' h', 'Rank '+heroMeta.rank, heroMeta.durationText, heroMeta.activity?.summary].filter(Boolean).join(', ') : `${heroMeta.title}，${heroMeta.hoursText} 小时，组内第 ${heroMeta.rank} 名，组内占比 ${heroMeta.share.toFixed(1)}%，总时长占比 ${heroMeta.totalShare.toFixed(1)}%，${heroMeta.durationText}` + (heroMeta.activity ? '，'+heroMeta.activity.summary : '') : '';
     if (byId('analysisSummary').textContent !== summary) byId('analysisSummary').textContent = summary;
     const markers = timed.querySelectorAll('.column-guide span');
     markers[0].classList.toggle('active', current?.category === '3A');
     markers[1].classList.toggle('active', current?.category === 'LIVE');
     focusLabel = current
       ? (current.category === '3A' ? 'A' : 'B') + '   /   ' + current.title + '   ·   ' + hours(current.hours) + ' h'
-      : motif.flat ? '平面模式　/　时长档案' : 'ARCHIVE ARRAY     /     5 × 48';
+      : motif.flat ? uiText('平面模式　/　时长档案') : 'ARCHIVE ARRAY     /     5 × 48';
     if (!readFailed) byId('activeFocusReadout').textContent = focusLabel;
   }
   // A sheet can close directly over a different game. Wait for actual pointer motion.
@@ -585,7 +586,7 @@ function revealArchiveCards(list, delay = 90) {
       lastFaultVoiceAt = now;
       window.RhineAudio?.voice('full');
     }
-    writeAuditLogs([{ time: getTimestamp(), text: '该分类最多追踪 ' + TRACK_LIMIT + ' 款游戏',
+    writeAuditLogs([{ time: getTimestamp(), text: uiText('该分类最多追踪 ') + TRACK_LIMIT + uiText(' 款游戏'),
       code: '[ERR: 0x4F_REJECT]', crit: true }]);
   }
 
@@ -631,30 +632,30 @@ function revealArchiveCards(list, delay = 90) {
     ringGames[category === '3A' ? 'outer' : 'inner'] = part.visible;
     byId('total' + key + 'Header').textContent = hours(part.totalHours);
     const unavailable = countTrackedIn(category) - part.trackedCount;
-    byId('count' + key + 'Label').textContent = unavailable ? unavailable+' 款追踪暂不可用' : part.guest
-      ? '临时调阅 · ' + codeFor(category,part.all.indexOf(part.guest)+1) : part.trackedCount
-      ? '已追踪 ' + part.trackedCount + ' / ' + TRACK_LIMIT : '时长排名 · 前 ' + part.visible.length;
-    byId('share' + key).textContent = '占总时长 ' + (total ? 100 * part.totalHours / total : 0).toFixed(1) + '%';
+    byId('count' + key + 'Label').textContent = unavailable ? unavailable+uiText(' 款追踪暂不可用') : part.guest
+      ? uiText('临时调阅 · ') + codeFor(category,part.all.indexOf(part.guest)+1) : part.trackedCount
+      ? uiText('已追踪 ') + part.trackedCount + ' / ' + TRACK_LIMIT : uiText('时长排名 · 前 ') + part.visible.length;
+    byId('share' + key).textContent = uiText('占总时长 ') + (total ? 100 * part.totalHours / total : 0).toFixed(1) + '%';
     const rest = byId('folded' + key + 'Strip');
     rest.hidden = !part.all.length;
     byId('folded' + key + 'Count').textContent = part.folded.length
-      ? '其余 ' + part.folded.length + ' 款　' + hours(part.foldedHours) + ' h'
-      : '共 ' + part.all.length + ' 款';
+      ? (RhineI18n.japanese ? 'ほか'+part.folded.length+'本' : RhineI18n.english ? part.folded.length + ' more' : '其余 ' + part.folded.length + ' 款') + '　' + hours(part.foldedHours) + ' h'
+      : uiText('共 ') + RhineI18n.count(part.all.length,'款');
     rest.onclick = () => openCatalog(category);
     byId('strip' + key).innerHTML = part.visible.filter(g => g.hours > 0).map(g =>
       `<button tabindex="-1" data-game-id="${escapeHtml(g.id)}" title="${escapeHtml(g.title)} · ${ratio(g.hours).toFixed(1)}%" style="width:${ratio(g.hours)}%"></button>`).join('');
     byId('ledger' + key + 'List').innerHTML = part.visible.map(g => {
       const share = ratio(g.hours).toFixed(1);
       const rank = String(part.all.indexOf(g) + 1).padStart(2,'0');
-      return `<button class="time-entry" ${g===part.guest ? 'data-guest' : ''} data-game-id="${escapeHtml(g.id)}" title="${escapeHtml(g.title)} · 点击锁定或解除分析">
+      return `<button class="time-entry" ${g===part.guest ? 'data-guest' : ''} data-game-id="${escapeHtml(g.id)}" title="${escapeHtml(g.title)} · ${uiText('点击锁定或解除分析')}">
         <span class="time-rank">${category === '3A' ? 'A' : 'B'}-${rank}</span>
         <span class="time-name">
           <strong>${escapeHtml(g.title)}</strong>
-          <small aria-label="占本组时长 ${share}%"><i aria-hidden="true" style="--share:${ratio(g.hours)}%"></i>${share}%</small>
+          <small aria-label="${uiText('占本组时长')} ${share}%"><i aria-hidden="true" style="--share:${ratio(g.hours)}%"></i>${share}%</small>
         </span>
         <span class="time-value">${hours(g.hours)} <small>h</small></span>
       </button>`;
-    }).join('') || (unavailable ? '<p class="time-empty">等待追踪数据恢复</p>' : '<p class="time-empty">暂无时长记录</p>');
+    }).join('') || (unavailable ? '<p class="time-empty">'+uiText('等待追踪数据恢复')+'</p>' : '<p class="time-empty">'+uiText('暂无时长记录')+'</p>');
   }
 
   timed.querySelector('.time-banks').addEventListener('click', e => {
@@ -666,7 +667,7 @@ function revealArchiveCards(list, delay = 90) {
 
   function renderLogs() {
     const container = byId('logEntries');
-    const visibleLogs = logs.length ? logs : [{ time: '--:--:--', text: '等待审计事件', code: '[STANDBY]' }];
+    const visibleLogs = logs.length ? logs : [{ time: '--:--:--', text: uiText('等待审计事件'), code: '[STANDBY]' }];
     byId('logCountReadout').textContent = `${String(logs.length).padStart(2, '0')} ${logs.length === 1 ? 'EVENT' : 'EVENTS'}`;
 
     container.innerHTML = visibleLogs
@@ -763,17 +764,17 @@ function revealArchiveCards(list, delay = 90) {
           data-record="${escapeHtml(game.id)}" title="${escapeHtml(game.title)}">
         <span class="catalog-code">${code}</span>
         <span class="catalog-title"><strong><span>${escapeHtml(game.title)}</span>
-          ${trackedIds.has(game.id)?'<em>追踪中</em>':''}</strong>
+          ${trackedIds.has(game.id)?'<em>'+uiText('追踪中')+'</em>':''}</strong>
           ${alias?'<small>'+escapeHtml(alias)+'</small>':''}</span>
         <span class="catalog-hours">${hours(game.hours)} <small>h</small></span>
       </div>`;
     }).join('');
     const empty = byId('catalogEmpty');
     empty.hidden = !!matches.length;
-    empty.textContent = matches.length ? '' : !games.length && readFailed ? '读取失败，请关闭检索后重试同步' :
-      query.value.trim() ? '没有匹配的档案，请更换关键词或切换范围' : '当前范围暂无时长记录';
+    empty.textContent = matches.length ? '' : !games.length && readFailed ? uiText('读取失败，请关闭检索后重试同步') :
+      query.value.trim() ? uiText('没有匹配的档案，请更换关键词或切换范围') : uiText('当前范围暂无时长记录');
     const sum = matches.reduce((total,{game})=>total+game.hours,0);
-    byId('matchCount').textContent = matches.length+' 款　/　'+hours(sum)+' h';
+    byId('matchCount').textContent = RhineI18n.count(matches.length,'款')+'　/　'+hours(sum)+' h';
     selectHit((!reset && [...results.children].find(row=>row.dataset.record===activeHit)) || results.firstElementChild);
     results.scrollTop = scroll;
   }
@@ -884,7 +885,7 @@ function revealArchiveCards(list, delay = 90) {
     const count = countTrackedIn(trackingGroup);
     const full = count>=TRACK_LIMIT;
     const matches = findRecords(trackingSearch.value).filter(({game})=>game.category===trackingGroup);
-    trackingCount.textContent = (full ? '已满 ' : '已追踪 ') + count + ' / ' + TRACK_LIMIT;
+    trackingCount.textContent = (full ? uiText('已满 ') : uiText('已追踪 ')) + count + ' / ' + TRACK_LIMIT;
     byId('clearTrackingBtn').disabled = !count;
     const missing = [...trackedIds].filter(id=>trackCategoryOf(id)===trackingGroup &&
       !games.some(g=>g.id===id) && id.toLowerCase().includes(trackingSearch.value.trim().toLowerCase()));
@@ -894,7 +895,7 @@ function revealArchiveCards(list, delay = 90) {
       return `<label class="tracking-row" data-unavailable>
         <input type="checkbox" value="${escapeHtml(id)}" checked>
         <span class="micro">—</span><span class="zh tracking-title">${escapeHtml(title)}</span>
-        <span class="micro">数据暂不可用</span></label>`;
+        <span class="micro">${uiText('数据暂不可用')}</span></label>`;
     }).join('');
     trackingList.innerHTML = unavailable + matches.map(({game:g,code}) => `
       <label class="tracking-row">
@@ -903,7 +904,7 @@ function revealArchiveCards(list, delay = 90) {
         <span class="zh tracking-title" title="${escapeHtml(g.titleEn)}">${escapeHtml(g.title)}</span>
         <span class="micro">${hours(g.hours)} H</span>
       </label>
-    `).join('') || '<div class="micro">没有匹配的游戏</div>';
+    `).join('') || '<div class="micro">'+uiText('没有匹配的游戏')+'</div>';
     trackingList.scrollTop = scroll;
     if (focused) [...trackingList.querySelectorAll('input')].find(input=>input.value===focused)?.focus({preventScroll:true});
   }
@@ -933,7 +934,7 @@ function revealArchiveCards(list, delay = 90) {
     byId(id).addEventListener('click', (event) => {
       trackingOpener = event.currentTarget;
       trackingGroup = id === 'track3ABtn' ? '3A' : 'LIVE';
-      byId('trackingTitle').textContent = trackingGroup==='3A' ? 'A　单机游戏 / 管理追踪' : 'B　持续运营 / 管理追踪';
+      byId('trackingTitle').textContent = trackingGroup==='3A' ? uiText('A　单机游戏 / 管理追踪') : uiText('B　持续运营 / 管理追踪');
       trackingModal.dataset.dock = id === 'track3ABtn' ? 'left' : 'right';
       trackingSearch.value = '';
       trackingList.scrollTop = 0;
@@ -960,7 +961,7 @@ function revealArchiveCards(list, delay = 90) {
     const checkbox = event.target;
     if (!setTracking(checkbox.value, checkbox.checked)) {
       checkbox.checked = trackedIds.has(checkbox.value);
-      trackingCount.textContent = '该组已满 · 上限 ' + TRACK_LIMIT + ' 款';
+      trackingCount.textContent = uiText('该组已满 · 上限 ') + TRACK_LIMIT + uiText(' 款');
     }
   });
   byId('clearTrackingBtn').addEventListener('click', () => {
@@ -971,8 +972,8 @@ function revealArchiveCards(list, delay = 90) {
   });
   trackDetailBtn.addEventListener('click', () => {
     detailTrackNotice.textContent = setTracking(detailGameId, !trackedIds.has(detailGameId))
-      ? '' : `该扇区已满 / ${TRACK_LIMIT}`;
-    trackDetailBtn.textContent = trackedIds.has(detailGameId) ? '移出追踪' : '加入追踪';
+      ? '' : `${uiText('该扇区已满')} / ${TRACK_LIMIT}`;
+    trackDetailBtn.textContent = trackedIds.has(detailGameId) ? uiText('移出追踪') : uiText('加入追踪');
   });
 
   function detailEl() { return byId('detailModal'); }
@@ -982,7 +983,7 @@ function revealArchiveCards(list, delay = 90) {
   function showDay(activity) {
     const index = Number(dayPicker.value);
     const day = new Date(Date.parse(activity.key) - (29-index)*86400000).toISOString().slice(0,10);
-    const value = day+'  /  '+(activity.partial && !activity.daily[index] ? '无记录' : activityTime(activity.daily[index]));
+    const value = day+'  /  '+(activity.partial && !activity.daily[index] ? uiText('无记录') : activityTime(activity.daily[index]));
     dayPicker.setAttribute('aria-valuetext', value);
     byId('dayValue').textContent = value;
     [...byId('dayBars').children].forEach((bar,i)=>bar.classList.toggle('picked',i===index));
@@ -1011,20 +1012,20 @@ function revealArchiveCards(list, delay = 90) {
     const allHours = games.reduce((sum,g)=>sum+g.hours,0);
     const overall = allHours > 0 ? game.hours/allHours*100 : 0;
     set('detailShare', `${share.toFixed(1)}% / ${overall.toFixed(1)}%`);
-    set('detailSource', game.source === 'STEAM_RECORD' ? 'Steam 累计' : '本地进程计时');
-    set('detailSessions', Number.isFinite(game.sessions) ? `${game.sessions} 场` : '无逐场记录');
+    set('detailSource', game.source === 'STEAM_RECORD' ? uiText('Steam 累计') : uiText('本地进程计时'));
+    set('detailSessions', Number.isFinite(game.sessions) ? `${RhineI18n.count(game.sessions,'场')}` : uiText('无逐场记录'));
     const last = game.activity?.lastEnd || game.last;
     set('detailLast', last ? String(last).slice(0, 16).replace('T', ' ') : '—');
-    set('lastDuration', game.activity ? '单场 '+activityTime(game.activity.last) : '');
-    set('knownSessions', game.activity?.partial ? '可查 '+game.activity.sessions+' 场' : '');
+    set('lastDuration', game.activity ? uiText('单场 ')+activityTime(game.activity.last) : '');
+    set('knownSessions', game.activity?.partial ? uiText('可查 ')+RhineI18n.count(game.activity.sessions,'场') : '');
     set('detailAppid', game.appid ? `APP ${game.appid}` : '—');
     const activity = game.activity;
     byId('detailAppid').parentElement.hidden = !!activity;
     byId('activity').hidden = !activity;
     if (activity) {
-      set('activityNote', (activity.partial ? '仅部分记录' : '已结束会话')+' · 05:00 JST 换日');
-      set('activityDays', '活跃 '+activity.active+' 天');
-      set('activityLongest', '最长单场 '+activityTime(activity.longest));
+      set('activityNote', (activity.partial ? uiText('仅部分记录') : uiText('已结束会话'))+uiText(' · 05:00 JST 换日'));
+      set('activityDays', uiText('活跃 ')+activity.active+uiText(' 天'));
+      set('activityLongest', uiText('最长单场 ')+activityTime(activity.longest));
       const max = Math.max(1,...activity.daily);
       byId('dayBars').replaceChildren(...activity.daily.map(ms=>{
         const bar = document.createElement('i');
@@ -1033,8 +1034,8 @@ function revealArchiveCards(list, delay = 90) {
       }));
       showDay(activity);
     }
-    byId('focusDetailBtn').textContent = selectedGameId === game.id ? '解锁归位' : '锁定分析';
-    trackDetailBtn.textContent = trackedIds.has(game.id) ? '移出追踪' : '加入追踪';
+    byId('focusDetailBtn').textContent = selectedGameId === game.id ? uiText('解锁归位') : uiText('锁定分析');
+    trackDetailBtn.textContent = trackedIds.has(game.id) ? uiText('移出追踪') : uiText('加入追踪');
   }
 
   function openDetail(gameId) {
@@ -1076,9 +1077,9 @@ function revealArchiveCards(list, delay = 90) {
     const minutes = Math.round(total * 60);
     const pair = n => String(n).padStart(2, '0');
     byId('headerTotalHours').textContent = hours(total);
-    byId('elapsed').textContent = Math.floor(minutes / 1440) + ' 天　' +
-      pair(Math.floor(minutes / 60) % 24) + ' 小时　' + pair(minutes % 60) + ' 分钟';
-    byId('gameCount').textContent = games.length + ' 款';
+    byId('elapsed').textContent = Math.floor(minutes / 1440) + uiText(' 天　') +
+      pair(Math.floor(minutes / 60) % 24) + uiText(' 小时　') + pair(minutes % 60) + uiText(' 分钟');
+    byId('gameCount').textContent = RhineI18n.count(games.length,'款');
     renderIndexes(total);
     if (catalog.open) renderCatalog();
     if (trackingModal.classList.contains('open')) renderTracking();
@@ -1174,7 +1175,7 @@ function revealArchiveCards(list, delay = 90) {
     const list = payload.ledger?.transactions;
     if (!Array.isArray(list) || !list.every(tx => tx && typeof tx.game === 'string' &&
         typeof tx.tag === 'string' && typeof tx.date === 'string' && Number.isFinite(tx.amount))) {
-      throw new Error('账本格式或宿主版本不兼容');
+      throw new Error(uiText('账本格式或宿主版本不兼容'));
     }
     assistantLedgerReceipts = Object.assign(Object.create(null), payload.ledger.assistantReceipts);
     transactions = list.map(tx => tx.subType === '抽卡/十连充值' ? { ...tx, subType: '氪金' } : tx);
@@ -1185,8 +1186,8 @@ function revealArchiveCards(list, delay = 90) {
     const state = deleting.get(button.dataset.txid);
     button.disabled = state === 'pending';
     button.classList.toggle('failed', state === 'failed');
-    button.textContent = button.disabled ? '待删除' : state === 'failed' ? '删除失败\n重试' : '×';
-    button.title = state ? button.textContent : '删除这笔支出';
+    button.textContent = button.disabled ? uiText('待删除') : state === 'failed' ? uiText('删除失败\n重试') : '×';
+    button.title = state ? button.textContent : uiText('删除这笔支出');
     button.setAttribute('aria-label', button.title);
   }
 
@@ -1205,13 +1206,13 @@ function revealArchiveCards(list, delay = 90) {
       byId('panel').querySelectorAll('[data-txid]').forEach(el => {
         if (el.dataset.txid === txId) paintDelete(el);
       });
-      showToast('删除失败，原记录已保留');
+      showToast(uiText('删除失败，原记录已保留'));
       return;
     }
     announce?.('delete');
     deleting.delete(txId);
     refreshCommitted();
-    showToast(`已删除 · ${target.game} ${money(target.amount)}`);
+    showToast(`${uiText('已删除')} · ${target.game} ${money(target.amount)}`);
   }
 
   // 行内二次确认：首击只变红（不写盘），3 秒内同一条再击才真正删除；
@@ -1242,9 +1243,9 @@ function revealArchiveCards(list, delay = 90) {
         }
         resetPendingDelete();
         button.classList.add('is-confirming');
-        button.textContent = '确认?';
-        button.setAttribute('title', '再次点击确认删除');
-        button.setAttribute('aria-label', '再次点击确认删除');
+        button.textContent = uiText('确认?');
+        button.setAttribute('title', uiText('再次点击确认删除'));
+        button.setAttribute('aria-label', uiText('再次点击确认删除'));
         pendingDelete = { button, txId, timer: setTimeout(resetPendingDelete, DELETE_CONFIRM_MS) };
       });
     });
@@ -1273,9 +1274,9 @@ function revealArchiveCards(list, delay = 90) {
       // snapshot before reporting a failure or starting another queued write.
       const check = await fetch(LEDGER_API, {cache:'no-store'});
       if (check.ok && JSON.stringify((await check.json()).ledger) === body) return;
-      throw new Error('未收到保存确认');
+      throw new Error(uiText('未收到保存确认'));
     }
-    throw new Error(response.ok ? '未收到保存确认' : 'HTTP ' + response.status);
+    throw new Error(response.ok ? uiText('未收到保存确认') : 'HTTP ' + response.status);
   }
 
   // Build each write from the last acknowledged version, including assistant receipts.
@@ -1294,7 +1295,7 @@ function revealArchiveCards(list, delay = 90) {
 
   function saveTransaction(tx, receipt, original) {
     return persistLedger(list => {
-      if (original && !list.includes(original)) throw new Error('原流水已变更');
+      if (original && !list.includes(original)) throw new Error(uiText('原流水已变更'));
       if (original && tx.date===original.date) return list.map(item=>item===original?tx:item);
       const next = list.filter(item => item.id !== tx.id);
       const idx = next.findIndex(item => item.date < tx.date);
@@ -1312,7 +1313,7 @@ function revealArchiveCards(list, delay = 90) {
         return true;
       }).catch(error => {
         ledgerHydratePromise = null;
-        showToast('账本读取失败，可重试：' + error.message);
+        showToast(uiText('账本读取失败，可重试：') + error.message);
         return false;
       });
     }
@@ -1329,17 +1330,17 @@ function revealArchiveCards(list, delay = 90) {
   const form = byId('entryForm');
   const drawer = byId('drawerBackdrop');
   const guide = byId('guide');
-  const money = n => '¥' + n.toLocaleString('zh-CN', {maximumFractionDigits:2});
+  const money = n => '¥' + n.toLocaleString(RhineI18n.locale, {maximumFractionDigits:2});
   const sum = rows => Math.round(rows.reduce((n,t) => n+t.amount,0)*100)/100;
   const esc = escapeHtml;
   const types = [
-    ['本体买断','本体买断','#b2a292'], ['DLC/扩展包','DLC','#d8cbbb'],
-    ['氪金','氪金','#343938'], ['大小月卡/通行证','月卡 / 通行证','#777e7d']
+    ['本体买断',uiText('本体买断'),'#b2a292'], ['DLC/扩展包',uiText('DLC'),'#d8cbbb'],
+    ['氪金',uiText('氪金'),'#343938'], ['大小月卡/通行证',uiText('月卡 / 通行证'),'#777e7d']
   ];
   let activeCat = 'all', selected = '', pinned = '', part = -1, expanded =
     !!motif.flat && matchMedia('(min-width:961px) and (min-height:601px) and (orientation:landscape)').matches;
   let categoryRows = [], rows = [], games = [], windowDates, map = new Map(), points = [];
-  const categoryLabels = {all:'全部',buyout:'买断',gacha:'持续消费'};
+  const categoryLabels = {all:uiText('全部'),buyout:uiText('买断'),gacha:uiText('持续消费')};
   const filterLabel = () => part < 0 ? categoryLabels[activeCat] : types[part][1];
   const matchesCategory = t => activeCat === 'all' || t.category === activeCat;
   const matchesPart = t => part < 0 || t.subType === types[part][0];
@@ -1448,20 +1449,20 @@ function revealArchiveCards(list, delay = 90) {
       btn.setAttribute('aria-pressed',active);
     }
     const total=sum(periodRows);
-    byId('metrics').innerHTML=['周期支出','买断支出','持续消费'].map((label,i)=>{
+    byId('metrics').innerHTML=[uiText('周期支出'),uiText('买断支出'),uiText('持续消费')].map((label,i)=>{
       const cat=['all','buyout','gacha'][i];
       const n=i?sum(periodRows.filter(t=>t.category===cat)):total;
       return `<button data-metric-side="${['','A','B'][i]}" aria-pressed="${cat===activeCat}"><span>${label}</span><b>${money(n)}</b><i style="--pct:${total?n/total*100:0}%;--tone:${['#242421','#aa9882','#515955'][i]}"></i></button>`;
     }).join('');
-    byId('scope').textContent=activeCat==='all' && part<0?'全部游戏':filterLabel();
-    byId('count').textContent=games.length+' 款 · '+rows.length+' 笔';
+    byId('scope').textContent=activeCat==='all' && part<0?uiText('全部游戏'):filterLabel();
+    byId('count').textContent=RhineI18n.count(games.length,'款')+' · '+RhineI18n.count(rows.length,'笔');
     byId('start').textContent=windowDates[0].replaceAll('-','.');
     byId('end').textContent=windowDates[1].replaceAll('-','.');
     byId('games').innerHTML=games.map(({game,list,total},i)=>`
       <button class="game-item" data-game-index="${i}" aria-pressed="${selected===game}">
-        <em>${pad2(i+1)}</em><span><strong>${esc(game)}</strong><small>${money(total)} · ${list.length} 笔</small></span>
-        <span class="led-samples">${[...new Set(list.map(sideOf))].sort().map(side=>`<i class="${side}" title="${side==='A'?'买断':'持续消费'}"></i>`).join('')}</span>
-      </button>`).join('')||'<p class="led-empty">'+(periodRows.length?'当前筛选无流水，选择「全部游戏」查看本期支出':'本期暂无支出')+'</p>';
+        <em>${pad2(i+1)}</em><span><strong>${esc(game)}</strong><small>${money(total)} · ${RhineI18n.count(list.length,'笔')}</small></span>
+        <span class="led-samples">${[...new Set(list.map(sideOf))].sort().map(side=>`<i class="${side}" title="${side==='A'?uiText('买断'):uiText('持续消费')}"></i>`).join('')}</span>
+      </button>`).join('')||'<p class="led-empty">'+(periodRows.length?uiText('当前筛选无流水，选择「全部游戏」查看本期支出'):uiText('本期暂无支出'))+'</p>';
     byId('knownGamesList').innerHTML=[...new Set(transactions.map(t=>t.game))].map(name=>`<option value="${esc(name)}"></option>`).join('');
     syncHelix();
     renderStream();
@@ -1469,41 +1470,41 @@ function revealArchiveCards(list, delay = 90) {
     byId('metrics').querySelectorAll('b').forEach(el=>el.classList.toggle('long-amount',el.textContent.length>10));
   }
   function renderStream() {
-    byId('streamScope').textContent=filterLabel()+' · '+(expanded?'流水':'近期流水');
+    byId('streamScope').textContent=filterLabel()+' · '+(expanded?uiText('流水'):uiText('近期流水'));
     byId('expand').setAttribute('aria-expanded',expanded);
-    byId('expand').lastElementChild.textContent=expanded?'收起 －':'展开 ＋';
+    byId('expand').lastElementChild.textContent=expanded?uiText('收起 －'):uiText('展开 ＋');
     byId('rows').classList.toggle('expanded',expanded);
     byId('rows').innerHTML=rows.slice(0,expanded?rows.length:2).map((t,i)=>{
       const key=indexKey(t), count=map.get(key).length;
       return `<div class="led-stream-row">
-        <button class="led-locate" data-group="${i}" title="定位 ${keyLabel(key)} · ${bucketDates(key)} · ${count} 笔">${keyLabel(key)}${count>1?' ×'+count:' ↗'}</button>
+        <button class="led-locate" data-group="${i}" title="${uiText('定位')} ${keyLabel(key)} · ${bucketDates(key)} · ${RhineI18n.count(count,'笔')}">${keyLabel(key)}${count>1?' ×'+count:' ↗'}</button>
         <button class="led-line" data-row="${i}"><time>${dateLabel(t.date)}</time><span>${esc(t.game)}　${esc(t.tag)}</span><b>${money(t.amount)}</b></button></div>`;
-    }).join('')||'<div class="led-empty">尚无流水</div>';
+    }).join('')||'<div class="led-empty">'+uiText('尚无流水')+'</div>';
   }
   function renderPanel() {
     resetPendingDelete();
     const panel=byId('panel');
     const bucketKey=currentBucket();
-    byId('openDrawerBtn').textContent=selected?'＋ 为该游戏追加':'＋ 记录消费';
+    byId('openDrawerBtn').textContent=selected?uiText('＋ 为该游戏追加'):uiText('＋ 记录消费');
     markedKeys=[...new Set(rows.filter(t=>t.game===selected).map(indexKey))];
     marks.style.visibility=markedKeys.length?'visible':'hidden';
     ledger.querySelectorAll('.game-item').forEach((el,i)=>el.setAttribute('aria-pressed',games[i].game===selected));
     if (bucketKey) {
       const list=map.get(bucketKey);
       panel.innerHTML=`<div class="led-detail">
-        <div class="led-detail-head">${keyLabel(bucketKey)}　${list.length} 笔<button id="led-close">归位 ×</button></div>
-        <div class="led-bucket-date">${bucketDates(bucketKey)}<br>${esc(bucketType(list))} · 小计</div>
+        <div class="led-detail-head">${keyLabel(bucketKey)}　${RhineI18n.count(list.length,'笔')}<button id="led-close">${uiText('归位 ×')}</button></div>
+        <div class="led-bucket-date">${bucketDates(bucketKey)}<br>${esc(bucketType(list))} · ${uiText('小计')}</div>
         <div class="led-total">${money(sum(list))}</div>
-        ${list.map(t=>`<button class="led-receipt" data-row="${rows.indexOf(t)}"><time>${t.date}</time><b>${money(t.amount)}</b><span>${esc(t.game)} · ${esc(t.subType)} · ${esc(t.tag)}</span></button>`).join('')}</div>`;
+        ${list.map(t=>`<button class="led-receipt" data-row="${rows.indexOf(t)}"><time>${t.date}</time><b>${money(t.amount)}</b><span>${esc(t.game)} · ${esc(uiText(t.subType))} · ${esc(t.tag)}</span></button>`).join('')}</div>`;
     } else if (selected) {
       const list=rows.filter(t=>t.game===selected);
       panel.innerHTML=`<div class="led-detail">
-        <div class="led-detail-head">FILE / ${pad2(games.findIndex(g=>g.game===selected)+1)}　${list.length} 笔<button id="led-close">${groupReturn?'← 返回分组':'归位 ×'}</button></div>
+        <div class="led-detail-head">FILE / ${pad2(games.findIndex(g=>g.game===selected)+1)}　${RhineI18n.count(list.length,'笔')}<button id="led-close">${groupReturn?uiText('← 返回分组'):uiText('归位 ×')}</button></div>
         <h2>${esc(selected)}</h2><div class="led-total">${money(sum(list))}</div>
-        <button class="led-add" id="led-otherGame">＋ 其他游戏</button>
+        <button class="led-add" id="led-otherGame">${uiText('＋ 其他游戏')}</button>
         ${rows.map((t,i)=>t.game!==selected?'':`<div class="led-record"><button class="led-receipt" data-row="${i}" aria-pressed="${pinned===t.id}">
-          <time>${t.date} · ${keyLabel(indexKey(t))}</time><b>${money(t.amount)}</b><span>${esc(t.subType)} · ${esc(t.tag)}</span>
-          </button><div class="led-actions"><button class="led-edit" data-edit="${i}">更正</button><button class="led-delete" data-txid="${esc(String(t.id))}" aria-label="删除这笔支出">×</button></div></div>`).join('')}</div>`;
+          <time>${t.date} · ${keyLabel(indexKey(t))}</time><b>${money(t.amount)}</b><span>${esc(uiText(t.subType))} · ${esc(t.tag)}</span>
+          </button><div class="led-actions"><button class="led-edit" data-edit="${i}">${uiText('更正')}</button><button class="led-delete" data-txid="${esc(String(t.id))}" aria-label="${uiText('删除这笔支出')}">×</button></div></div>`).join('')}</div>`;
       bindDeleteButtons(panel);
     } else {
       // Keep the breakdown relative to the parent category so a subtype can be toggled off.
@@ -1515,13 +1516,13 @@ function revealArchiveCards(list, delay = 90) {
         cursor+=pct;
         return {type,label,color,n,pct,offset,i};
       }).filter(s=>activeCat==='all'||SUB_TYPE_CATEGORY[s.type]===activeCat);
-      panel.innerHTML=`<div class="led-analysis"><div class="led-heading"><strong>${activeCat==='all'?'消费构成':categoryLabels[activeCat]+'构成'}</strong><small>筛选 · ${rows.length} 笔</small></div>
+      panel.innerHTML=`<div class="led-analysis"><div class="led-heading"><strong>${activeCat==='all'?uiText('消费构成'):categoryLabels[activeCat]+uiText('构成')}</strong><small>${uiText('筛选')} · ${RhineI18n.count(rows.length,'笔')}</small></div>
         <div class="led-dial"><svg viewBox="0 0 200 200" fill="none">
           <circle cx="100" cy="100" r="97" stroke="#57564d" stroke-width="4" pathLength="120" stroke-dasharray=".14 .86"/>
           <circle cx="100" cy="100" r="82" stroke="#26241d12" stroke-width="12"/>
           ${segments.map(({i,color,offset,pct})=>!pct?'':`<circle data-part="${i}" cx="100" cy="100" r="82" stroke="${color}" stroke-width="${part===i?17:12}" transform="rotate(-90 100 100)" pathLength="100" stroke-dasharray="${Math.max(pct*.8,pct-.5)} 100" stroke-dashoffset="-${offset}"/>`).join('')}
           <circle cx="100" cy="100" r="67" stroke="#29282042" stroke-dasharray="2 3"/></svg>
-          <div><small>${filterLabel()}小计</small><b>${money(sum(rows))}</b></div>
+          <div><small>${RhineI18n.japanese && activeCat==='all' && part<0 ? '合計' : RhineI18n.english && filterLabel()==='All' ? 'Total' : filterLabel()+uiText('小计')}</small><b>${money(sum(rows))}</b></div>
         </div>
         ${segments.map(({label,color,n,pct,i})=>`<button class="led-break" data-part="${i}" aria-pressed="${part===i}">
           <div><small>${i<2?'A':'B'}</small>${label}<b>${money(n)}</b><small>${pct.toFixed(1)}%</small></div>
@@ -1603,18 +1604,18 @@ function revealArchiveCards(list, delay = 90) {
     const note=byId('edgeNote');
     note.hidden=!outside;
     note.dataset.end=draft.date<windowDates[0]?'start':'end';
-    const rangeHint=widen?'保存后切至全部周期':'保存后扩展周期';
+    const rangeHint=widen?uiText('保存后切至全部周期'):uiText('保存后扩展周期');
     note.textContent=outside?draft.date.replaceAll('-','.')+' · '+rangeHint:'';
-    const hint=!valid?'请选择日期':outside?rangeHint:keyLabel(key);
-    const scope=!keepCategory?'全部':!keepPart?categoryLabels[activeCat]:filterLabel();
-    let detail='请输入有效金额';
+    const hint=!valid?uiText('请选择日期'):outside?rangeHint:keyLabel(key);
+    const scope=!keepCategory?uiText('全部'):!keepPart?categoryLabels[activeCat]:filterLabel();
+    let detail=uiText('请输入有效金额');
     if (Number.isFinite(draft.amount) && byId('inputAmount').validity.valid) {
       const base=transactions.filter(t=>t.id!==draft.id && (widen||activePeriod==='all'||inRange(t,windowDates)) &&
         (!keepCategory||matchesCategory(t)) && (!keepPart||matchesPart(t)));
-      detail=(entry.original?money(entry.original.amount)+' → ':'本笔 ')+money(draft.amount);
-      if (valid) detail+=' · 预计'+scope+'小计 '+money(sum([...base,draft]));
+      detail=(entry.original?money(entry.original.amount)+' → ':uiText('本笔 '))+money(draft.amount);
+      if (valid) detail+=uiText(' · 预计')+scope+uiText('小计 ')+money(sum([...base,draft]));
     }
-    byId('preview').textContent=hint+(!keepCategory||!keepPart?' · 保存后取消不匹配的筛选':'')+'\n'+detail;
+    byId('preview').textContent=hint+(!keepCategory||!keepPart?uiText(' · 保存后取消不匹配的筛选'):'')+'\n'+detail;
     motif?.setLedgerDraft?.(key);
     targetKey=key;
     anchor=byId('preview');
@@ -1625,7 +1626,7 @@ function revealArchiveCards(list, delay = 90) {
     form.setAttribute('aria-busy',state==='pending');
     for (const el of form.querySelectorAll('input,select,button')) el.disabled=state==='pending';
     const submit=byId('submit');
-    submit.textContent=state==='pending'?'待保存…':state==='failed'?'未保存 · 重试':entry.original?'确认更正':'确认入账';
+    submit.textContent=state==='pending'?uiText('待保存…'):state==='failed'?uiText('未保存 · 重试'):entry.original?uiText('确认更正'):uiText('确认入账');
     submit.classList.toggle('failed',state==='failed');
   }
   function renderTags() {
@@ -1635,18 +1636,18 @@ function revealArchiveCards(list, delay = 90) {
       '氪金':['氪金','充值','648 单'],
       '大小月卡/通行证':['小月卡','大月卡','通行证']
     };
-    byId('subtagChips').innerHTML=(tags[form.elements.subType.value]||[]).map(tag=>
+    byId('subtagChips').innerHTML=(tags[form.elements.subType.value]||[]).map(uiText).map(tag=>
       `<button type="button" data-tag="${tag}">${tag}</button>`).join('');
   }
   async function openDrawer(opener,original=null) {
     if (!await ensureHydrated() || entry || ledger.inert || !opener.isConnected) return;
-    if (original && deleting.get(original.id)==='pending') return showToast('正在删除这笔支出');
+    if (original && deleting.get(original.id)==='pending') return showToast(uiText('正在删除这笔支出'));
     const prefill=selected && opener.id==='led-openDrawerBtn';
     const tx=original || (prefill && (rows.find(t=>t.id===pinned)||rows.find(t=>t.game===selected)));
     entry={id:original?.id??nextTxId(),original,base:transactions,opener,panelTop:byId('panel').scrollTop,rowsTop:byId('rows').scrollTop};
     form.reset();
     setEntryState('editing');
-    byId('entryTitle').textContent=original?'更正消费记录':prefill?'追加游戏支出':'记一笔游戏支出';
+    byId('entryTitle').textContent=original?uiText('更正消费记录'):prefill?uiText('追加游戏支出'):uiText('记一笔游戏支出');
     byId('inputDate').value=original?.date||todayStamp();
     if (tx) byId('inputGameName').value=tx.game;
     form.elements.subType.value=tx?.subType||types[part]?.[0]||(activeCat==='buyout'?'本体买断':'氪金');
@@ -1748,7 +1749,7 @@ function revealArchiveCards(list, delay = 90) {
     hoveredKey=p.key;
     const probe=byId('probe');
     probe.hidden=false;
-    probe.textContent=bucketDates(p.key)+' · '+bucketType(list)+' · '+list.length+' 笔 · '+money(sum(list));
+    probe.textContent=bucketDates(p.key)+' · '+bucketType(list)+' · '+RhineI18n.count(list.length,'笔')+' · '+money(sum(list));
     const box=axis.getBoundingClientRect();
     const width=probe.offsetWidth;
     const margin=Math.max(8,Math.min(box.left,(innerWidth-width)/2));
@@ -1854,9 +1855,9 @@ function revealArchiveCards(list, delay = 90) {
       e.preventDefault();
       if (!entry || entry.state==='pending') return;
       const tx=readEntry(), original=entry.original;
-      if (!tx.game||!tx.tag) return showToast('请填写游戏名称和备注');
-      if (!tx.category) return showToast('请选择消费类型');
-      if (!isValidDateStamp(tx.date)) return showToast('请选择有效日期');
+      if (!tx.game||!tx.tag) return showToast(uiText('请填写游戏名称和备注'));
+      if (!tx.category) return showToast(uiText('请选择消费类型'));
+      if (!isValidDateStamp(tx.date)) return showToast(uiText('请选择有效日期'));
       const announce = window.RhineAudio?.receipt();
       setEntryState('pending');
       try {
@@ -1865,14 +1866,14 @@ function revealArchiveCards(list, delay = 90) {
         announce?.('unconfirmed');
         setEntryState('failed');
         byId('submit').focus();
-        showToast('保存未确认，输入已保留，请重试');
+        showToast(uiText('保存未确认，输入已保留，请重试'));
         return;
       }
       deleting.delete(tx.id);
       closeDrawer(tx);
       motif?.pulseLedger?.(indexKey(tx));
       announce?.(original ? 'edit' : 'record');
-      showToast(tx.game+(original?' · 已更正 ':' · 已入账 ')+money(tx.amount));
+      showToast(tx.game+(original?uiText(' · 已更正 '):uiText(' · 已入账 '))+money(tx.amount));
     });
 
     // Initial Boot：界面先就位，账本数据等第一次切到账本页或 AI 调用时再读盘渲染
@@ -2016,7 +2017,7 @@ function revealArchiveCards(list, delay = 90) {
           await saveTransaction(tx, receipt);
         } catch (error) {
           if (ledger.hasAttribute('data-visible')) announce?.('unconfirmed');
-          showToast('助手记账未确认 · '+tx.game+' '+money(tx.amount));
+          showToast(uiText('助手记账未确认')+' · '+tx.game+' '+money(tx.amount));
           return {
             ok: false,
             code: 'save_failed',
@@ -2029,7 +2030,7 @@ function revealArchiveCards(list, delay = 90) {
         refreshCommitted(tx);
         if (ledger.hasAttribute('data-visible')) {
           announce?.('record');
-          showToast(`AI_LOGGED // [${tx.game}] ¥${tx.amount} · ${tx.subType}`);
+          showToast(`AI_LOGGED // [${tx.game}] ¥${tx.amount} · ${uiText(tx.subType)}`);
         }
         return success;
       },

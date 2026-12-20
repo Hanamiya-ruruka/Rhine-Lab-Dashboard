@@ -2,211 +2,211 @@
   "version": 2,
   "voices": {
     "request": [
-      "v2_request.wav"
+      "v2_request.ogg"
     ],
     "process": [
-      "v2_process.wav"
+      "v2_process.ogg"
     ],
     "authorized": [
-      "v2_authorized.wav"
+      "v2_authorized.ogg"
     ],
     "open": [
-      "v2_open_1.wav",
-      "v2_open_2.wav",
-      "v2_open_3.wav"
+      "v2_open_1.ogg",
+      "v2_open_2.ogg",
+      "v2_open_3.ogg"
     ],
     "switch": [
-      "v2_switch_1.wav",
-      "v2_switch_2.wav",
-      "v2_switch_3.wav"
+      "v2_switch_1.ogg",
+      "v2_switch_2.ogg",
+      "v2_switch_3.ogg"
     ],
     "close": [
-      "v2_close_1.wav",
-      "v2_close_2.wav",
-      "v2_close_3.wav"
+      "v2_close_1.ogg",
+      "v2_close_2.ogg",
+      "v2_close_3.ogg"
     ],
     "daily": [
-      "v2_daily_1.wav",
-      "v2_daily_2.wav",
-      "v2_daily_3.wav",
-      "v2_daily_4.wav"
+      "v2_daily_1.ogg",
+      "v2_daily_2.ogg",
+      "v2_daily_3.ogg",
+      "v2_daily_4.ogg"
     ],
     "undo": [
-      "v2_undo_1.wav",
-      "v2_undo_2.wav",
-      "v2_undo_3.wav",
-      "v2_undo_4.wav"
+      "v2_undo_1.ogg",
+      "v2_undo_2.ogg",
+      "v2_undo_3.ogg",
+      "v2_undo_4.ogg"
     ],
     "complete": [
-      "v2_complete_1.wav",
-      "v2_complete_2.wav",
-      "v2_complete_3.wav"
+      "v2_complete_1.ogg",
+      "v2_complete_2.ogg",
+      "v2_complete_3.ogg"
     ],
     "weekly": [
-      "v2_weekly_1.wav",
-      "v2_weekly_2.wav",
-      "v2_weekly_3.wav"
+      "v2_weekly_1.ogg",
+      "v2_weekly_2.ogg",
+      "v2_weekly_3.ogg"
     ],
     "topup": [
-      "v2_topup_1.wav",
-      "v2_topup_2.wav",
-      "v2_topup_3.wav"
+      "v2_topup_1.ogg",
+      "v2_topup_2.ogg",
+      "v2_topup_3.ogg"
     ],
     "count": [
-      "v2_count_1.wav",
-      "v2_count_2.wav",
-      "v2_count_3.wav"
+      "v2_count_1.ogg",
+      "v2_count_2.ogg",
+      "v2_count_3.ogg"
     ],
     "reset": [
-      "v2_reset_1.wav",
-      "v2_reset_2.wav",
-      "v2_reset_3.wav"
+      "v2_reset_1.ogg",
+      "v2_reset_2.ogg",
+      "v2_reset_3.ogg"
     ],
     "launch": [
-      "v2_launch_1.wav",
-      "v2_launch_2.wav",
-      "v2_launch_3.wav",
-      "v2_launch_4.wav"
+      "v2_launch_1.ogg",
+      "v2_launch_2.ogg",
+      "v2_launch_3.ogg",
+      "v2_launch_4.ogg"
     ],
     "launchFailed": [
-      "v2_launchFailed_1.wav",
-      "v2_launchFailed_2.wav",
-      "v2_launchFailed_3.wav"
+      "v2_launchFailed_1.ogg",
+      "v2_launchFailed_2.ogg",
+      "v2_launchFailed_3.ogg"
     ],
     "exit": [
-      "v2_exit_1.wav",
-      "v2_exit_2.wav",
-      "v2_exit_3.wav"
+      "v2_exit_1.ogg",
+      "v2_exit_2.ogg",
+      "v2_exit_3.ogg"
     ],
     "ledger": [
-      "v2_ledger_1.wav",
-      "v2_ledger_2.wav",
-      "v2_ledger_3.wav"
+      "v2_ledger_1.ogg",
+      "v2_ledger_2.ogg",
+      "v2_ledger_3.ogg"
     ],
     "locate": [
-      "v2_locate_1.wav",
-      "v2_locate_2.wav",
-      "v2_locate_3.wav"
+      "v2_locate_1.ogg",
+      "v2_locate_2.ogg",
+      "v2_locate_3.ogg"
     ],
     "record": [
-      "v2_record_1.wav",
-      "v2_record_2.wav",
-      "v2_record_3.wav"
+      "v2_record_1.ogg",
+      "v2_record_2.ogg",
+      "v2_record_3.ogg"
     ],
     "edit": [
-      "v2_edit_1.wav",
-      "v2_edit_2.wav",
-      "v2_edit_3.wav"
+      "v2_edit_1.ogg",
+      "v2_edit_2.ogg",
+      "v2_edit_3.ogg"
     ],
     "delete": [
-      "v2_delete_1.wav",
-      "v2_delete_2.wav",
-      "v2_delete_3.wav"
+      "v2_delete_1.ogg",
+      "v2_delete_2.ogg",
+      "v2_delete_3.ogg"
     ],
     "unconfirmed": [
-      "v2_unconfirmed_1.wav",
-      "v2_unconfirmed_2.wav",
-      "v2_unconfirmed_3.wav"
+      "v2_unconfirmed_1.ogg",
+      "v2_unconfirmed_2.ogg",
+      "v2_unconfirmed_3.ogg"
     ],
     "lock": [
-      "v2_lock_1.wav",
-      "v2_lock_2.wav",
-      "v2_lock_3.wav"
+      "v2_lock_1.ogg",
+      "v2_lock_2.ogg",
+      "v2_lock_3.ogg"
     ],
     "analysis": [
-      "v2_analysis_1.wav",
-      "v2_analysis_2.wav",
-      "v2_analysis_3.wav"
+      "v2_analysis_1.ogg",
+      "v2_analysis_2.ogg",
+      "v2_analysis_3.ogg"
     ],
     "release": [
-      "v2_release_1.wav",
-      "v2_release_2.wav",
-      "v2_release_3.wav"
+      "v2_release_1.ogg",
+      "v2_release_2.ogg",
+      "v2_release_3.ogg"
     ],
     "track": [
-      "v2_track_1.wav",
-      "v2_track_2.wav",
-      "v2_track_3.wav"
+      "v2_track_1.ogg",
+      "v2_track_2.ogg",
+      "v2_track_3.ogg"
     ],
     "untrack": [
-      "v2_untrack_1.wav",
-      "v2_untrack_2.wav",
-      "v2_untrack_3.wav"
+      "v2_untrack_1.ogg",
+      "v2_untrack_2.ogg",
+      "v2_untrack_3.ogg"
     ],
     "full": [
-      "v2_full_1.wav",
-      "v2_full_2.wav",
-      "v2_full_3.wav"
+      "v2_full_1.ogg",
+      "v2_full_2.ogg",
+      "v2_full_3.ogg"
     ],
     "sync": [
-      "v2_sync_1.wav",
-      "v2_sync_2.wav",
-      "v2_sync_3.wav"
+      "v2_sync_1.ogg",
+      "v2_sync_2.ogg",
+      "v2_sync_3.ogg"
     ],
     "syncFailed": [
-      "v2_syncFailed_1.wav",
-      "v2_syncFailed_2.wav",
-      "v2_syncFailed_3.wav"
+      "v2_syncFailed_1.ogg",
+      "v2_syncFailed_2.ogg",
+      "v2_syncFailed_3.ogg"
     ],
     "returnDaily": [
-      "v2_close_3.wav"
+      "v2_close_3.ogg"
     ],
     "returnLedger": [
-      "v2_ledger_2.wav"
+      "v2_ledger_2.ogg"
     ],
     "denied": [
-      "v2_denied.wav"
+      "v2_denied.ogg"
     ],
     "processing": [
-      "v2_processing.wav"
+      "v2_processing.ogg"
     ],
     "archive": [
-      "v2_archive.wav"
+      "v2_archive.ogg"
     ],
     "number": [
-      "v2_number.wav"
+      "v2_number.ogg"
     ],
     "zeroThree": [
-      "v2_zeroThree.wav"
+      "v2_zeroThree.ogg"
     ]
   },
   "sfx": {
-    "power": "v2_power.wav",
-    "grant": "v2_grant.wav",
-    "open": "v2_open.wav",
-    "switch": "v2_switch.wav",
-    "close": "v2_close.wav",
-    "daily": "v2_daily.wav",
-    "undo": "v2_undo.wav",
-    "complete": "v2_complete.wav",
-    "topup": "v2_topup.wav",
-    "count": "v2_count.wav",
-    "reset": "v2_reset.wav",
-    "launch": "v2_launch.wav",
-    "launchFailed": "v2_launchFailed.wav",
-    "exit": "v2_exit.wav",
-    "ledger": "v2_ledger.wav",
-    "returnHold": "morph_hold.wav",
-    "locate": "v2_locate.wav",
-    "record": "v2_record.wav",
-    "edit": "v2_edit.wav",
-    "delete": "v2_delete.wav",
-    "unconfirmed": "v2_unconfirmed.wav",
-    "lock": "v2_lock.wav",
-    "analysis": "v2_analysis.wav",
-    "release": "v2_release.wav",
-    "track": "v2_track.wav",
-    "untrack": "v2_untrack.wav",
-    "full": "v2_full.wav",
-    "sync": "v2_sync.wav",
-    "syncFailed": "v2_syncFailed.wav",
-    "intercept": "v2_intercept.wav",
-    "impact": "v2_impact.wav",
-    "locator": "v2_locator.wav",
-    "uiAlert": "ui_alert.wav",
-    "uiConfirm": "ui_confirm.wav",
-    "uiClick": "ui_click.wav",
-    "uiToggle": "ui_toggle.wav"
+    "power": "v2_power.ogg",
+    "grant": "v2_grant.ogg",
+    "open": "v2_open.ogg",
+    "switch": "v2_switch.ogg",
+    "close": "v2_close.ogg",
+    "daily": "v2_daily.ogg",
+    "undo": "v2_undo.ogg",
+    "complete": "v2_complete.ogg",
+    "topup": "v2_topup.ogg",
+    "count": "v2_count.ogg",
+    "reset": "v2_reset.ogg",
+    "launch": "v2_launch.ogg",
+    "launchFailed": "v2_launchFailed.ogg",
+    "exit": "v2_exit.ogg",
+    "ledger": "v2_ledger.ogg",
+    "returnHold": "morph_hold.ogg",
+    "locate": "v2_locate.ogg",
+    "record": "v2_record.ogg",
+    "edit": "v2_edit.ogg",
+    "delete": "v2_delete.ogg",
+    "unconfirmed": "v2_unconfirmed.ogg",
+    "lock": "v2_lock.ogg",
+    "analysis": "v2_analysis.ogg",
+    "release": "v2_release.ogg",
+    "track": "v2_track.ogg",
+    "untrack": "v2_untrack.ogg",
+    "full": "v2_full.ogg",
+    "sync": "v2_sync.ogg",
+    "syncFailed": "v2_syncFailed.ogg",
+    "intercept": "v2_intercept.ogg",
+    "impact": "v2_impact.ogg",
+    "locator": "v2_locator.ogg",
+    "uiAlert": "ui_alert.ogg",
+    "uiConfirm": "ui_confirm.ogg",
+    "uiClick": "ui_click.ogg",
+    "uiToggle": "ui_toggle.ogg"
   },
   "actions": {
     "open": {

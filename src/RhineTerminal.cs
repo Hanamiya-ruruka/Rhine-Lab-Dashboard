@@ -21,8 +21,8 @@ using Microsoft.Web.WebView2.WinForms;
 // 版本基线：v1.0（2026-11-23 确立）。以后改动以 git tag v1.0 为基线递增。
 // 注意：RhineTerminal.Assistant.cs 里的 AssistantVersion（协议版本，当前 "3.0"）是接口契约，不要跟这里一起改。
 [assembly: System.Reflection.AssemblyTitle("Personal G Rhine Terminal")]
-[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.0.0")]
 
 public partial class RhineTerminal : Form
 {
@@ -65,7 +65,12 @@ public partial class RhineTerminal : Form
         bool owner;
         using (Mutex mutex = new Mutex(true, "Local\\PersonalGRhineTerminal-v3", out owner))
         {
-            if (!owner) { if (!LoginLaunch) ActivateExisting(); return; }
+            if (!owner)
+            {
+                LoadLanguage(DefaultHome);
+                if (!LoginLaunch) ActivateExisting();
+                return;
+            }
             try
             {
                 using (var window = new RhineTerminal())
@@ -75,7 +80,7 @@ public partial class RhineTerminal : Form
                     finally { window.StopAssistantListener(); }
                 }
             }
-            catch (Exception error) { MessageBox.Show("终端启动失败，原存档已保留。\r\n" + error.Message, WindowTitle); }
+            catch (Exception error) { MessageBox.Show(Ui("终端启动失败，原存档已保留。\r\n") + error.Message, WindowTitle); }
             finally { mutex.ReleaseMutex(); }
         }
     }
@@ -97,7 +102,7 @@ public partial class RhineTerminal : Form
         IntPtr handle = FindWindow(null, WindowTitle);
         if (handle != IntPtr.Zero && RestoreMessage != 0 &&
             PostMessage(handle, RestoreMessage, IntPtr.Zero, IntPtr.Zero)) return;
-        MessageBox.Show("Personal G Rhine Terminal 已经在运行，请查看系统托盘。", WindowTitle);
+        MessageBox.Show(Ui("Personal G Rhine Terminal 已经在运行，请查看系统托盘。"), WindowTitle);
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string name);
@@ -105,7 +110,7 @@ public partial class RhineTerminal : Form
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
 
     public RhineTerminal() : this(
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PersonalGRhineTerminal"),
+        DefaultHome,
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DailyHelperDesktop")) { }
 
     internal RhineTerminal(string dataDirectory, string legacyDataDirectory)
@@ -113,6 +118,7 @@ public partial class RhineTerminal : Form
         root = AppDomain.CurrentDomain.BaseDirectory;
         webDir = Path.Combine(root, "web");
         homeDir = dataDirectory;
+        LoadLanguage(homeDir);
         dataDir = ResolveDirectory();
         oldDataDir = legacyDataDirectory;
         Directory.CreateDirectory(dataDir);
@@ -170,7 +176,7 @@ public partial class RhineTerminal : Form
     {
         if (startFullscreen) SetFullscreen(true);
         trayMenu = new ContextMenuStrip();
-        trayMenu.Items.Add("完全退出", null, (item, args) => RequestExit());
+        trayMenu.Items.Add(Ui("完全退出"), null, (item, args) => RequestExit());
         trayIcon = new NotifyIcon
         {
             Icon = Icon ?? SystemIcons.Application,
@@ -250,7 +256,7 @@ public partial class RhineTerminal : Form
     {
         if (!Directory.Exists(webDir))
         {
-            MessageBox.Show("缺少界面目录：\r\n" + webDir, WindowTitle);
+            MessageBox.Show(Ui("缺少界面目录：\r\n") + webDir, WindowTitle);
             RequestExit();
             return;
         }
@@ -276,6 +282,12 @@ public partial class RhineTerminal : Form
                 string message;
                 try { message = args.TryGetWebMessageAsString(); }
                 catch (ArgumentException) { return; }
+                const string languagePrefix = "rhine:language:";
+                if (message != null && message.StartsWith(languagePrefix, StringComparison.Ordinal))
+                {
+                    SyncLanguage(message.Substring(languagePrefix.Length));
+                    return;
+                }
                 if (message == "rhine:toggle-fullscreen") { SetFullscreen(!fullscreen); return; }
                 if (message == "rhine:exit-fullscreen") { SetFullscreen(false); return; }
                 if (closeReceipt == null) return;
@@ -289,7 +301,7 @@ public partial class RhineTerminal : Form
         catch (Exception error)
         {
             if (IsDisposed || exitRequested) return;
-            MessageBox.Show("界面初始化失败：\r\n" + error.Message, WindowTitle);
+            MessageBox.Show(Ui("界面初始化失败：\r\n") + error.Message, WindowTitle);
             RequestExit();
         }
     }
@@ -317,6 +329,7 @@ public partial class RhineTerminal : Form
         map[".js"] = "text/javascript; charset=utf-8";
         map[".css"] = "text/css; charset=utf-8";
         map[".json"] = "application/json; charset=utf-8";
+        map[".ogg"] = "audio/ogg";
         map[".wav"] = "audio/wav";
         map[".ico"] = "image/x-icon";
         map[".png"] = "image/png";
@@ -399,7 +412,7 @@ public partial class RhineTerminal : Form
                 (view.CoreWebView2.Source != "https://" + VirtualHost + "/index.html" ||
                  !args.Request.Headers.Contains("X-Desktop-Token") ||
                  args.Request.Headers.GetHeader("X-Desktop-Token") != "index.html"))
-                throw new InvalidOperationException("只能从终端设置执行此操作");
+                throw new InvalidOperationException(Ui("只能从终端设置执行此操作"));
             string method = args.Request.Method;
             string body = ReadBody(args.Request);
             string revisionHeader = "";
@@ -409,22 +422,22 @@ public partial class RhineTerminal : Form
         catch (InvalidDataException error)
         {
             Trace("STORAGE-ERR " + error.GetType().Name + ": " + error.Message);
-            result = ApiResult.Fail(500, "本地数据格式无效，请修复文件后重试");
+            result = ApiResult.Fail(500, Ui("本地数据格式无效，请修复文件后重试"));
         }
         catch (IOException error)
         {
             Trace("STORAGE-ERR " + error.GetType().Name + ": " + error.Message);
-            result = ApiResult.Fail(500, "本地数据读写失败，请检查文件后重试");
+            result = ApiResult.Fail(500, Ui("本地数据读写失败，请检查文件后重试"));
         }
         catch (UnauthorizedAccessException error)
         {
             Trace("STORAGE-ERR " + error.GetType().Name + ": " + error.Message);
-            result = ApiResult.Fail(500, "本地数据无法访问，请检查权限后重试");
+            result = ApiResult.Fail(500, Ui("本地数据无法访问，请检查权限后重试"));
         }
         catch (Exception error)
         {
             Trace("ERR " + error.GetType().Name + ": " + error.Message + " | " + error.StackTrace);
-            result = ApiResult.Fail(400, error.Message);
+            result = ApiResult.Fail(400, Ui(error.Message));
         }
         try
         {
@@ -474,7 +487,7 @@ public partial class RhineTerminal : Form
         if (route.StartsWith("assistant/", StringComparison.Ordinal))
             return await DispatchAssistantAsync(route, method, body, true);
         if (route == "heartbeat") return ApiResult.Ok("{\"ok\":true}");
-        if (method != "POST") return ApiResult.Fail(405, "请求方法不支持");
+        if (method != "POST") return ApiResult.Fail(405, Ui("请求方法不支持"));
 
         if (route == "save") return SaveState(body, revisionHeader);
         if (route == "log") return SaveLogEntry(body);
@@ -483,7 +496,7 @@ public partial class RhineTerminal : Form
         if (route == "launch") return Launch(body);
         if (route == "browse") return Browse();
         if (route == "exit") { BeginInvoke(new Action(RequestExit)); return ApiResult.Ok("{\"ok\":true}"); }
-        return ApiResult.Fail(404, "未知操作");
+        return ApiResult.Fail(404, Ui("未知操作"));
     }
 
     // ── 数据层 ───────────────────────────────────────────────────────────
@@ -506,31 +519,31 @@ public partial class RhineTerminal : Form
     {
         object parsed = Json().DeserializeObject(raw);
         Dictionary<string, object> state = parsed as Dictionary<string, object>;
-        if (state == null) throw new Exception("存档格式无效");
+        if (state == null) throw new Exception(Ui("存档格式无效"));
         object gamesValue;
-        if (!state.TryGetValue("games", out gamesValue)) throw new Exception("存档格式无效");
+        if (!state.TryGetValue("games", out gamesValue)) throw new Exception(Ui("存档格式无效"));
         object[] games = gamesValue as object[];
-        if (games == null) throw new Exception("存档格式无效");
+        if (games == null) throw new Exception(Ui("存档格式无效"));
         HashSet<string> ids = new HashSet<string>();
         for (int i = 0; i < games.Length; i++)
         {
             Dictionary<string, object> game = games[i] as Dictionary<string, object>;
-            if (game == null) throw new Exception("存档格式无效");
+            if (game == null) throw new Exception(Ui("存档格式无效"));
             object idValue;
-            if (!game.TryGetValue("id", out idValue)) throw new Exception("游戏编号无效或重复");
+            if (!game.TryGetValue("id", out idValue)) throw new Exception(Ui("游戏编号无效或重复"));
             string id = Convert.ToString(idValue);
-            if (String.IsNullOrEmpty(id) || !ids.Add(id)) throw new Exception("游戏编号无效或重复");
+            if (String.IsNullOrEmpty(id) || !ids.Add(id)) throw new Exception(Ui("游戏编号无效或重复"));
         }
     }
 
     ApiResult SaveState(string body, string revisionHeader)
     {
         long revision;
-        if (!Int64.TryParse(revisionHeader, out revision)) return ApiResult.Fail(400, "保存序号无效");
+        if (!Int64.TryParse(revisionHeader, out revision)) return ApiResult.Fail(400, Ui("保存序号无效"));
         ValidateState(body);
         lock (dataLock)
         {
-            if (revision <= savedRevision) return ApiResult.Fail(409, "较旧的保存请求已忽略，请重试最新修改");
+            if (revision <= savedRevision) return ApiResult.Fail(409, Ui("较旧的保存请求已忽略，请重试最新修改"));
             WriteAtomic(stateFile, body);
             savedRevision = revision;
         }
@@ -546,7 +559,7 @@ public partial class RhineTerminal : Form
             if (raw == null) return list;
             foreach (object item in raw)
             {
-                if (!(item is Dictionary<string, object>)) throw new InvalidDataException("日常日志条目无效");
+                if (!(item is Dictionary<string, object>)) throw new InvalidDataException(Ui("日常日志条目无效"));
                 list.Add(item);
             }
             return list;
@@ -556,7 +569,7 @@ public partial class RhineTerminal : Form
     ApiResult SaveLogEntry(string body)
     {
         Dictionary<string, object> request = Json().DeserializeObject(body) as Dictionary<string, object>;
-        if (request == null) return ApiResult.Fail(400, "日志请求格式无效");
+        if (request == null) return ApiResult.Fail(400, Ui("日志请求格式无效"));
         object actionValue;
         string action = request.TryGetValue("action", out actionValue) ? Convert.ToString(actionValue) : "append";
         int count;
@@ -567,17 +580,17 @@ public partial class RhineTerminal : Form
             else if (action == "append")
             {
                 object entryValue;
-                if (!request.TryGetValue("entry", out entryValue)) return ApiResult.Fail(400, "缺少日志条目");
+                if (!request.TryGetValue("entry", out entryValue)) return ApiResult.Fail(400, Ui("缺少日志条目"));
                 Dictionary<string, object> entry = entryValue as Dictionary<string, object>;
-                if (entry == null) return ApiResult.Fail(400, "缺少日志条目");
+                if (entry == null) return ApiResult.Fail(400, Ui("缺少日志条目"));
                 string[] fields = new string[] { "time", "date", "code", "name", "act" };
                 for (int i = 0; i < fields.Length; i++)
                 {
                     object value;
-                    if (!entry.TryGetValue(fields[i], out value)) return ApiResult.Fail(400, "日志条目缺少字段：" + fields[i]);
+                    if (!entry.TryGetValue(fields[i], out value)) return ApiResult.Fail(400, Ui("日志条目缺少字段：") + fields[i]);
                     string text = Convert.ToString(value).Trim();
-                    if (text.Length == 0 && fields[i] != "code") return ApiResult.Fail(400, "日志字段不能为空：" + fields[i]);
-                    if (text.Length > 64) return ApiResult.Fail(400, "日志字段过长：" + fields[i]);
+                    if (text.Length == 0 && fields[i] != "code") return ApiResult.Fail(400, Ui("日志字段不能为空：") + fields[i]);
+                    if (text.Length > 64) return ApiResult.Fail(400, Ui("日志字段过长：") + fields[i]);
                     entry[fields[i]] = text;
                 }
                 object atValue;
@@ -588,7 +601,7 @@ public partial class RhineTerminal : Form
                 WriteAtomic(logFile, Json().Serialize(list));
                 count = list.Count;
             }
-            else return ApiResult.Fail(400, "未知日志操作");
+            else return ApiResult.Fail(400, Ui("未知日志操作"));
         }
         return ApiResult.Ok("{\"ok\":true,\"count\":" + count + "}");
     }
@@ -612,22 +625,22 @@ public partial class RhineTerminal : Form
             var value = Json().DeserializeObject(raw) as T;
             if (value != null) return value;
         }
-        catch (ArgumentException error) { throw new InvalidDataException("本地数据格式无效", error); }
-        catch (InvalidOperationException error) { throw new InvalidDataException("本地数据格式无效", error); }
-        throw new InvalidDataException("本地数据格式无效");
+        catch (ArgumentException error) { throw new InvalidDataException(Ui("本地数据格式无效"), error); }
+        catch (InvalidOperationException error) { throw new InvalidDataException(Ui("本地数据格式无效"), error); }
+        throw new InvalidDataException(Ui("本地数据格式无效"));
     }
 
     ApiResult SavePref(string body)
     {
         Dictionary<string, object> request = Json().DeserializeObject(body) as Dictionary<string, object>;
-        if (request == null) return ApiResult.Fail(400, "设置请求格式无效");
+        if (request == null) return ApiResult.Fail(400, Ui("设置请求格式无效"));
         object keyValue, valueValue;
         if (!request.TryGetValue("key", out keyValue) || !request.TryGetValue("value", out valueValue))
-            return ApiResult.Fail(400, "缺少设置键或值");
+            return ApiResult.Fail(400, Ui("缺少设置键或值"));
         string key = Convert.ToString(keyValue).Trim();
         string value = Convert.ToString(valueValue);
-        if (!System.Text.RegularExpressions.Regex.IsMatch(key, "^[a-z0-9._-]{1,64}$")) return ApiResult.Fail(400, "设置键无效");
-        if (value.Length > 256) return ApiResult.Fail(400, "设置值过长");
+        if (!System.Text.RegularExpressions.Regex.IsMatch(key, "^[a-z0-9._-]{1,64}$")) return ApiResult.Fail(400, Ui("设置键无效"));
+        if (value.Length > 256) return ApiResult.Fail(400, Ui("设置值过长"));
         lock (prefsLock)
         {
             Dictionary<string, object> prefs = LoadPrefs();
@@ -647,7 +660,7 @@ public partial class RhineTerminal : Form
                 string raw = File.ReadAllText(ledgerFile, utf8);
                 var ledger = Json().DeserializeObject(raw) as Dictionary<string, object>;
                 if (ledger == null || !ledger.ContainsKey("transactions") || !(ledger["transactions"] is object[]))
-                    throw new InvalidDataException("账本格式无效");
+                    throw new InvalidDataException(Ui("账本格式无效"));
                 ledgerLoaded = true;
                 return ApiResult.Ok("{\"status\":\"loaded\",\"ledger\":" + raw + "}");
             }
@@ -659,23 +672,23 @@ public partial class RhineTerminal : Form
             catch (Exception error)
             {
                 Trace("LEDGER-READ-ERR " + error.Message);
-                return ApiResult.Fail(500, "账本读取失败，请检查文件后重试");
+                return ApiResult.Fail(500, Ui("账本读取失败，请检查文件后重试"));
             }
         }
     }
 
     ApiResult SaveLedger(string body)
     {
-        if (string.IsNullOrWhiteSpace(body)) return ApiResult.Fail(400, "账本内容为空");
+        if (string.IsNullOrWhiteSpace(body)) return ApiResult.Fail(400, Ui("账本内容为空"));
         object parsed;
         try { parsed = Json().DeserializeObject(body); }
-        catch (Exception error) { return ApiResult.Fail(400, "账本 JSON 无效: " + error.Message); }
+        catch (Exception error) { return ApiResult.Fail(400, Ui("账本 JSON 无效: ") + error.Message); }
         Dictionary<string, object> payload = parsed as Dictionary<string, object>;
         if (payload == null || !(payload.ContainsKey("transactions") && payload["transactions"] is object[]))
-            return ApiResult.Fail(400, "账本缺少 transactions 数组");
+            return ApiResult.Fail(400, Ui("账本缺少 transactions 数组"));
         lock (dataLock)
         {
-            if (!ledgerLoaded) return ApiResult.Fail(409, "请先成功读取账本");
+            if (!ledgerLoaded) return ApiResult.Fail(409, Ui("请先成功读取账本"));
             try
             {
                 // 每次落盘前把上一版留成 ledger.json.bak —— 误删/误改可回退一版
@@ -700,9 +713,9 @@ public partial class RhineTerminal : Form
     ApiResult Launch(string body)
     {
         Dictionary<string, object> request = Json().DeserializeObject(body) as Dictionary<string, object>;
-        if (request == null) return ApiResult.Fail(400, "缺少游戏编号");
+        if (request == null) return ApiResult.Fail(400, Ui("缺少游戏编号"));
         object idValue;
-        if (!request.TryGetValue("id", out idValue)) return ApiResult.Fail(400, "缺少游戏编号");
+        if (!request.TryGetValue("id", out idValue)) return ApiResult.Fail(400, Ui("缺少游戏编号"));
         string id = Convert.ToString(idValue);
         string target = null;
         string raw = LoadState();
@@ -727,7 +740,7 @@ public partial class RhineTerminal : Form
                 }
             }
         }
-        if (String.IsNullOrWhiteSpace(target)) return ApiResult.Fail(400, "请先在设置中保存启动位置");
+        if (String.IsNullOrWhiteSpace(target)) return ApiResult.Fail(400, Ui("请先在设置中保存启动位置"));
         try
         {
             ProcessStartInfo start = new ProcessStartInfo();
@@ -739,10 +752,10 @@ public partial class RhineTerminal : Form
             else
             {
                 target = Environment.ExpandEnvironmentVariables(target.Trim().Trim('"'));
-                if (!Path.IsPathRooted(target)) return ApiResult.Fail(400, "请填写完整的程序路径");
+                if (!Path.IsPathRooted(target)) return ApiResult.Fail(400, Ui("请填写完整的程序路径"));
                 string ext = Path.GetExtension(target).ToLowerInvariant();
-                if (ext != ".exe" && ext != ".lnk") return ApiResult.Fail(400, "请选择 .exe 程序、.lnk 快捷方式或 Steam 启动链接");
-                if (!File.Exists(target)) return ApiResult.Fail(400, "启动文件不存在，请在设置中重新选择");
+                if (ext != ".exe" && ext != ".lnk") return ApiResult.Fail(400, Ui("请选择 .exe 程序、.lnk 快捷方式或 Steam 启动链接"));
+                if (!File.Exists(target)) return ApiResult.Fail(400, Ui("启动文件不存在，请在设置中重新选择"));
                 start.FileName = target;
                 if (ext == ".exe") start.WorkingDirectory = Path.GetDirectoryName(target);
             }
@@ -760,8 +773,8 @@ public partial class RhineTerminal : Form
         ApiResult result = ApiResult.Ok("{\"path\":null}");
         using (OpenFileDialog dialog = new OpenFileDialog())
         {
-            dialog.Title = "选择游戏程序或快捷方式";
-            dialog.Filter = "程序与快捷方式 (*.exe;*.lnk)|*.exe;*.lnk|所有文件 (*.*)|*.*";
+            dialog.Title = Ui("选择游戏程序或快捷方式");
+            dialog.Filter = Ui("程序与快捷方式 (*.exe;*.lnk)|*.exe;*.lnk|所有文件 (*.*)|*.*");
             dialog.CheckFileExists = true;
             dialog.Multiselect = false;
             dialog.RestoreDirectory = true;
@@ -902,7 +915,7 @@ public partial class RhineTerminal : Form
                 // Before the page scripts initialize, there are no pending edits.
                 if (result != "false" && (result != "true" ||
                     await Task.WhenAny(closeReceipt.Task, deadline) == deadline || !await closeReceipt.Task))
-                    throw new IOException("保存未确认");
+                    throw new IOException(Ui("保存未确认"));
                 if (await SessionTakesOver()) return;
                 await StopWatcher();
                 if (await SessionTakesOver()) return;
@@ -924,7 +937,7 @@ public partial class RhineTerminal : Form
                 try { await view.CoreWebView2.ExecuteScriptAsync("window.terminalClosing = false; window.resetExitButton?.()"); } catch { }
                 if (await SessionTakesOver()) return;
                 RestoreFromTray();
-                MessageBox.Show(this, "保存或切换未完成，窗口已保留。\r\n" + closeFailure, WindowTitle);
+                MessageBox.Show(this, Ui("保存或切换未完成，窗口已保留。\r\n") + closeFailure, WindowTitle);
                 exitRequested = false;
             }
             closeReceipt = null;

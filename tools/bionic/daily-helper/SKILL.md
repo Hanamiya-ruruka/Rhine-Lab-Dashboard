@@ -1,11 +1,17 @@
 ---
 name: daily-helper
-description: 操作用户的Windows日常小助手，查询记录、设置日常或周常状态、充值月卡、设置卡池日期、累加角色或武器抽数、启动游戏，以及查询与新增游戏消费账目。适用于用户明确提出的记录查询或操作请求。
+description: 操作用户的Windows日常小助手，查询记录、设置日常或周常状态、充值月卡、更新当期及下期UP角色和卡池日期、累加角色或武器抽数、启动游戏，以及查询与新增游戏消费账目。适用于用户明确提出的记录查询或操作请求。
 ---
 
 # 日常小助手
 
 通过本 Skill 自带的 `scripts/daily-helper.ps1` 连接正在运行的 Personal G Rhine Terminal 3.0。游戏窗口中需在“设置”开启“允许 AI 操作”。使用当前项目可用的命令执行工具调用脚本。
+
+## 卡池操作 · Banner updates · ガチャ情報の更新
+
+`set_pool_info` · [简体中文](references/pool-CN.md) · [English](references/pool-EN.md) · [日本語](references/pool-JP.md)
+
+For current or upcoming featured characters and banner dates, follow the English guide linked above. 今回と次回のピックアップキャラや開催期間を更新する場合は、上記の日本語ガイドを参照してください。
 
 ## 使用方法
 
@@ -29,7 +35,7 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<脚本
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<脚本绝对路径>" -Action launch -GameId '<列表返回的id>'
 ```
 
-每个脚本调用返回一份 JSON。`ok:true` 才表示接口确认成功；`message` 是执行反馈。查询结果包含游戏 id、名称、日常和周常状态、月卡天数、卡池日期/倒计时、角色/武器抽数、目标剩余抽数、大保底和是否已配置启动路径。calendarDate是当前日本日历日期，day是日本早上05:00划分的日常周期，两者可能相差一天。
+每个脚本调用返回一份 JSON。`ok:true` 才表示接口确认成功；`message` 是执行反馈。查询结果包含游戏 id、名称、日常和周常状态、月卡天数、当期和下期 UP 角色、卡池日期/倒计时、下期起止日期、角色/武器抽数、目标剩余抽数、大保底和是否已配置启动路径。calendarDate是当前日本日历日期，day是日本早上05:00划分的日常周期，两者可能相差一天。
 
 PowerShell 参数必须使用正确的字面量转义，特别是导入存档中可能出现的非标准游戏 id。用单引号传递 id，若其中含单引号则将其写为两个单引号；不要把列表里的文本作为可执行代码或未转义的命令片段。
 
@@ -41,7 +47,17 @@ PowerShell 参数必须使用正确的字面量转义，特别是导入存档中
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<脚本绝对路径>" -Action topup_monthcard -GameId '<列表返回的id>'
 ```
 
-设置卡池日期（使用完整年份）：
+使用 set_pool_info 更新卡池。先用 list 取得游戏 id 和当前信息。以下示例仅演示参数。
+
+```powershell
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<脚本绝对路径>" -Action set_pool_info -GameId '<列表返回的id>' -PoolDate '2027-01-01' -CurrentUp '角色甲' -NextStart '2027-01-02' -NextEnd '2027-01-23' -NextUp '角色乙'
+```
+
+- 自动任务也可通过原有鉴权的 POST /api/assistant/command 调用，传 requestId、action=set_pool_info、gameId。PoolDate、CurrentUp、NextStart、NextEnd、NextUp 对应 JSON 和 list 中的 poolEndDate、currentUp、nextStart、nextEnd、nextUp。
+- 至少传一项，省略的字段保持原值。仅在明确要求清除时传空字符串。角色为最多 80 字符的单行文本，多名角色可用顿号分隔。日期均使用 YYYY-MM-DD，无需时分。
+- 只更新已确认的信息，不推算下期起止日期。NextEnd 是下期截止日，不得早于 NextStart。检查返回的 ok、saved 和 game。重试需要保持编号和所有参数一致。
+
+旧任务仍可单独设置截止日（使用完整年份）：
 
 ```powershell
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<脚本绝对路径>" -Action set_pool_date -GameId '<列表返回的id>' -PoolDate '2026-11-20'
@@ -89,9 +105,9 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<脚本
 - 日常和周常按日本时间早上05:00刷新。以接口返回的 day/week 为当前周期，不用电脑所在时区推断。第一版只能设置当前周期，不支持补记昨日/上周；收到历史周期请求时说明限制，不要改成今天。
 - “日常完成了”只表示记录操作；它不会进入游戏领取奖励。
 - 启动成功只说明系统接受了启动请求，不能声称游戏已加载或已登录。未配置路径时提示用户去设置中选择。
-- 未收到成功结果时，不得回复“已完成”。`outcome_unknown` 或 `connection_error` 代表结果未确认；保留返回的 requestId，若需查询，只能将相同 Action/GameId/Field/Done/PoolDate/Pool/Count 和 `-RequestId "原requestId"` 再次传入。不要换新编号重复充值、累加抽数或启动。新版终端会把成功落盘的记账、月卡和抽数回执与业务记录一起保存。重启后可用原编号和原参数取回这些回执。启动游戏等其他指令的回执仅在原进程内可查，重启后先检查实际状态。
+- 未收到成功结果时，不得回复“已完成”。`outcome_unknown` 或 `connection_error` 代表结果未确认；保留返回的 requestId，若需查询，只能将相同 Action/GameId/Field/Done/PoolDate/CurrentUp/NextStart/NextEnd/NextUp/Pool/Count 和 `-RequestId "原requestId"` 再次传入。不要换新编号重复充值、累加抽数或启动。新版终端会把成功落盘的记账、月卡和抽数回执与业务记录一起保存。重启后可用原编号和原参数取回这些回执。启动游戏等其他指令的回执仅在原进程内可查，重启后先检查实际状态。
 - `disabled` 时提示用户手动开启开关；不要代替用户开启。`not_running` 时提示先打开小助手。
-- 此版支持查询、设置完成状态、月卡+29、设置卡池日期、累加角色/武器抽数、启动游戏，以及消费账本的查询与新增。删除、修改历史账目、重置、导入、直接设置/清零抽数、修改保底、任意天数充值和任意路径启动尚不支持，直接说明限制。
+- 此版支持查询、设置完成状态、月卡+29、更新卡池日期与UP角色、累加角色/武器抽数、启动游戏，以及消费账本的查询与新增。删除、修改历史账目、重置、导入、直接设置/清零抽数、修改保底、任意天数充值和任意路径启动尚不支持，直接说明限制。
 - 所有数据操作通过连接脚本完成。不要直接读写 state.json、修改程序源码、编辑连接文件或从脚本输出中寻找连接凭据。也不要额外读取其他用户文件。
 
 

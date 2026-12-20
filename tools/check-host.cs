@@ -149,9 +149,40 @@ class HostCheck {
     Need(await JS("!testErrors.length && !RhineMotif.canvas.getContext('webgl2').isContextLost() && document.querySelectorAll('.orbit-node').length===4")=="true","desktop cycles, restore and WebGL");
     await JS("document.getElementById('exitButton').click()");
   }
+  static async Task CheckLanguage() {
+    var menu = (ContextMenuStrip)Field("trayMenu");
+    string cache = Path.Combine(records,"ui-language.txt");
+    string[] languages = { "ja", "en", "zh-CN" };
+    string[] labels = { "完全に終了", "Quit", "完全退出" };
+    string[] errors = { "ゲームIDがありません", "Missing game ID", "缺少游戏编号" };
+    for (int i=0; i<languages.Length; ++i) {
+      string lang = languages[i];
+      await JS("document.getElementById('settingsButton').click()");
+      await Wait("!document.getElementById('uiLanguage').disabled");
+      await JS("var selectLang=document.getElementById('uiLanguage');selectLang.value='"+lang+"';selectLang.dispatchEvent(new Event('change'))");
+      await Wait("document.documentElement.lang==='"+lang+"' && !!document.querySelector('#orbitNodes .orbit-node')");
+      Need(menu.Items[0].Text==labels[i] && File.ReadAllText(cache)==lang,"tray and startup cache "+lang);
+      await JS("window.langError='';api('launch',{}).catch(e=>window.langError=e.message)");
+      await Wait("window.langError==='"+errors[i]+"'");
+      string storageError = new[]{"不明なデータ操作です","Unknown data operation","未知数据操作"}[i];
+      string settingsError = new[]{"設定値が無効です","Invalid setting value","设置值无效"}[i];
+      await JS("window.hostErrors=[];Promise.all(['storage','terminal'].map(route=>api(route,{}).catch(e=>e.message))).then(errors=>window.hostErrors=errors)");
+      await Wait("window.hostErrors[0]==='"+storageError+"' && window.hostErrors[1]==='"+settingsError+"'");
+      await JS("window.checkResult=null;executeAssistantCommand({action:'set_completion',gameId:'test',field:'daily',done:true,expectedDay:state.lastDailyKey,expectedDailyRevision:state.games[0].dailyRevision},null,true).then(r=>window.checkResult=r)");
+      await Wait("window.checkResult?.ok===true");
+      string prefix = new[]{"自動記録","Auto check-in","自动打卡"}[i];
+      Need(await JS("document.getElementById('notice').textContent.startsWith('"+prefix+" · ') && window.checkResult.message.includes('已将')")=="true","localized check-in, original receipt "+lang);
+      Need(await JS("state.games[0].name==='Test'")=="true","localized host response and unchanged title "+lang);
+    }
+    await JS("window.chrome.webview.postMessage('rhine:language:bad')");
+    await Task.Delay(200);
+    Need(menu.Items[0].Text=="完全退出" && File.ReadAllText(cache)=="zh-CN","invalid preference ignored");
+    menu.Items[0].PerformClick();
+  }
   static async void Test(object sender,EventArgs e){
     try {
       await Wait("!!(document.querySelector('#orbitNodes .orbit-node') && window.RhineMotif)");
+      if(mode=="language"){await CheckLanguage();return;}
       if(mode.StartsWith("session")){await CheckSession();return;}
       if(mode.StartsWith("fullscreen")){
         const string active="document.querySelector('.fullscreen-toggle').getAttribute('aria-pressed')";
@@ -301,7 +332,7 @@ class HostCheck {
     Directory.CreateDirectory(records);
     if(mode.StartsWith("fullscreen"))
       File.WriteAllText(Path.Combine(records,"window-state.json"),"{\"x\":20,\"y\":20,\"w\":900,\"h\":600,\"m\":"+(mode=="fullscreen-max"?1:0)+",\"fullscreen\":true}");
-    if(mode.StartsWith("session") || mode.StartsWith("fullscreen")){
+    if(mode=="language" || mode.StartsWith("session") || mode.StartsWith("fullscreen")){
       File.WriteAllText(Path.Combine(records,"terminal.json"),"{\"animation\":false,\"watcher\":false}");
       File.WriteAllText(Path.Combine(records,"state.json"),"{\"games\":[{\"id\":\"test\",\"name\":\"Test\"}]}");
     }
@@ -320,6 +351,7 @@ class HostCheck {
       File.WriteAllText(Path.Combine(records,"terminal.json"),"{\"animation\":false}");
       File.WriteAllText(Path.Combine(records,"state.json"),"{\"games\":[{\"id\":\"demo\",\"name\":\"Demo\",\"processName\":\"RhineTestGame.exe\"}]}");
     }
+    if(mode=="language") File.WriteAllText(Path.Combine(records,"ui-language.txt"),"en");
     Application.EnableVisualStyles();
     var t=Assembly.LoadFrom(mode=="legacy"?"Legacy.exe":"RhineTerminal.exe").GetType("RhineTerminal");
     app=(Form)Activator.CreateInstance(t,flags,null,new object[]{records,Path.Combine(records,"unused")},null);
@@ -327,6 +359,7 @@ class HostCheck {
     app.Opacity=0; app.ShowInTaskbar=false;
     if(!mode.StartsWith("fullscreen")){app.WindowState=FormWindowState.Normal;app.Width=1280;app.Height=760;}
     view=(WebView2)Field("view");
+    if(mode=="language") app.Load+=(s,e)=>Need(((ContextMenuStrip)Field("trayMenu")).Items[0].Text=="Quit","native language before navigation");
     app.Shown+=Test;
     bool shutdown=mode=="sessionexit" || mode=="sessionrace";
     app.FormClosed+=(s,e)=>{passed=(bool)Field("exitRequested") &&

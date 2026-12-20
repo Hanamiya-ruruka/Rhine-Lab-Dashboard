@@ -5,6 +5,8 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 
 async function check(browser) {
+  const ja = !!process.env.CHECK_JA;
+  const preview = ja ? 'ja' : process.env.CHECK_EN ? 'en' : '';
   const page=await browser.newPage({viewport:{width:1024,height:670},reducedMotion:'reduce'});
   page.setDefaultTimeout(10000);
   const errors=[];
@@ -17,11 +19,15 @@ async function check(browser) {
     characterPulls:10+i,characterFixed:80,characterFixedLocked:true,bannerPulls:i*2,bannerFixed:70,
     versionEndDate:deadline(daysLeft[i])
   }));
-  sample[4].name='这是一份非常非常长的游戏名称 Archive Collection';
+  if (preview) {
+    const titles = ['Duet Night Abyss','Wuthering Waves','绝区零','Star Savior','Morimens','Chaos Zero Nightmare'];
+    sample.forEach((game,i)=>game.name=titles[i]);
+    sample[1].daily=true;
+  } else sample[4].name='这是一份非常非常长的游戏名称 Archive Collection';
   sample[3].characterPulls=100;
   const games=structuredClone(sample);
   games.splice(1,0,{name:'***',id:'skip'});
-  const tracking=['3A:100','LIVE:鸣潮'];
+  const tracking=preview ? [] : ['3A:100','LIVE:鸣潮'];
   let disk={games,trackedIds:tracking};
   const terminal={options:{animation:true},startup:false,canRegister:true,legacy:false,service:'托管已关闭',directory:'D:\\RhineData'};
   await page.route('**/*',async route=>{
@@ -65,6 +71,127 @@ async function check(browser) {
     assert.ok(await page.isVisible(task+'.is-selected'));
   };
   await visit();
+  if (preview) {
+    await page.setViewportSize({width:2752,height:1152});
+    const language = async value => {
+      await click('#settingsButton');
+      await page.selectOption('#uiLanguage',value);
+      await page.waitForSelector('html[lang="'+value+'"]');
+      await page.waitForSelector('#orbitCalloutLines text');
+      await page.waitForTimeout(650);
+    };
+    await language(preview);
+    assert.equal(await txt('#settingsButton'),ja?'設定':'Settings');
+    assert.equal(await txt(task+' .q-daily'),ja?'完了にする':'Check in');
+    await shot(preview);
+    if (ja) {
+      assert.equal(await txt(pool+' .pdays'),'27日');
+      assert.ok(await page.locator('#orbitNodes .file-info small').evaluateAll(labels=>
+        labels.every(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight)));
+      assert.equal(await page.evaluate(()=>RhineI18n.locale),'ja-JP');
+      assert.equal(await page.evaluate(()=>uiText('未登録のキー')),'未登録のキー');
+      assert.deepEqual(await page.evaluate(()=>['款','笔','场','天'].map(unit=>RhineI18n.count(2,unit))),
+        ['2本','2件','2回','2日']);
+      await click(task+' .q-daily');
+      await page.waitForSelector(task+'.is-done');
+    }
+    await click(task+' .node-main-click');
+    await expectFile();
+    await page.waitForTimeout(2100);
+    await shot(preview+'-profile');
+    const names=ja?['シンデレラ','レッドローズ']:['Cinderella','Red Rose'];
+    for(const width of [2752,1024]){
+      if(width===1024) await page.setViewportSize({width,height:670});
+      await click('#specLineupBtn');
+      const labels=await page.locator('#specLineupEditor label').allTextContents();
+      assert.deepEqual(labels,ja?['今回のピックアップ','次回の開始日','次回の終了日','次回のピックアップ']:
+        ['Featured now','Next banner starts','Next banner ends','Featured next']);
+      if(width===2752){
+        await page.fill('#specCurrentUp',names[0]);
+        await page.fill('#specNextStart','2027-01-24');
+        await page.fill('#specNextEnd','2027-02-14');
+        await page.fill('#specNextUp',names[1]);
+      }else assert.equal(await page.inputValue('#specNextEnd'),'2027-02-14');
+      const capture=async suffix=>{
+        if(process.env.BANNER_SHOT) await page.locator(file).screenshot({path:process.env.BANNER_SHOT+'-'+width+suffix+'.png'});
+      };
+      await capture('-edit');
+      await click('#specSaveLineup');
+      await page.waitForFunction(()=>document.querySelector('#specNextTime').textContent==='01.24–02.14');
+      assert.equal(await txt('#specCurrentName'),names[0]);
+      assert.equal(await txt('#specNextName'),names[1]);
+      await capture('');
+      assert.equal(await txt('#specLineupBtn > span:first-child'),ja?'ピックアップ':'Featured');
+      assert.equal(await txt('#specLineupBtn > span:nth-child(3) > span:first-child'),ja?'次回':'Next');
+      for(const selector of ['#specCurrentName','#specNextName','#specEditDaysBtn','#specEditDateBtn']){
+        const overflow=await page.locator(selector).evaluate(el=>el.scrollWidth-el.clientWidth);
+        assert.ok(overflow<=1,preview+' '+width+' '+selector+' overflow '+overflow);
+      }
+    }
+    await page.setViewportSize({width:2752,height:1152});
+    await page.keyboard.press('Escape');
+    await click('#settingsButton');
+    await shot(preview+'-settings');
+    await click('[data-panel=games]');
+    await shot(preview+'-games');
+    await page.keyboard.press('Escape');
+    await page.route('**/data/playtime.json*',r=>r.fulfill({json:{ok:true,generatedAt:new Date().toISOString(),
+      tracked:sample.map(({name},i)=>({game:name,hours:320-i*47,sessions:82-i*9})),
+      steam:{solo:['ELDEN RING','Hollow Knight','Death Stranding','Journey'].map((name,i)=>({name,hours:180-i*39}))}}}));
+    const transactions=sample.slice(0,4).map(({name},i)=>({
+      game:name,id:'expense-'+i,date:deadline(0),amount:[68,198,30,328][i],
+      category:i===1?'buyout':'gacha',subType:['大小月卡/通行证','本体买断','大小月卡/通行证','氪金'][i],
+      tag:['Battle pass','Base game','Monthly pass','Top-up'][i]
+    }));
+    let ledger={transactions};
+    await page.route('**/api/ledger',r=>{
+      if (r.request().method()==='GET') return r.fulfill({json:{status:'loaded',ledger}});
+      ledger=r.request().postDataJSON();
+      return r.fulfill({json:{ok:true}});
+    });
+    await page.reload();
+    await page.waitForSelector('#orbitCalloutLines text');
+    for (const [target,selector] of [['dna','#ui-ledger[data-visible] #led-metrics b'],['turbine','#ui-timed[data-visible] .time-entry']]) {
+      await page.waitForFunction(form=>window.RhineMotif?.rotate(form)===form,target);
+      await page.waitForSelector(selector);
+      assert.equal(await txt(target==='dna'?'#led-openDrawerBtn':'#tel-syncDataBtn'),target==='dna'?(ja?'＋ 支出を記録':'＋ Add expense'):(ja?'プレイ時間を同期':'Sync playtime'));
+      await page.waitForTimeout(1600);
+      await shot(preview+'-'+target);
+      if (ja && target==='turbine') {
+        await page.locator(selector).first().click();
+        await page.waitForSelector('#tel-inspector:visible');
+        await page.waitForTimeout(900);
+        assert.match(await txt('#tel-analysisSummary'),/グループ内.*位/);
+        await shot('ja-analysis');
+      }
+      if (ja && target==='dna') {
+        await click('#led-openDrawerBtn');
+        await page.fill('#led-inputGameName','绝区零');
+        await page.fill('#led-inputItemTag','设置 / 月パス');
+        await page.fill('#led-inputAmount','23.45');
+        const saved=page.waitForResponse(r=>r.url().endsWith('/api/ledger') && r.request().method()==='POST');
+        await click('#led-submit');
+        await saved;
+        const entry=ledger.transactions.find(t=>t.tag==='设置 / 月パス');
+        assert.equal(entry.game,'绝区零');
+        assert.equal(entry.amount,23.45);
+        assert.ok(['本体买断','氪金','大小月卡/通行证','DLC/扩展包'].includes(entry.subType));
+      }
+    }
+    await page.reload();
+    await page.waitForSelector('#orbitCalloutLines text');
+    if (ja) {
+      await language('en');
+      assert.equal(await txt('#settingsButton'),'Settings');
+      assert.equal(disk.games.find(g=>g.id==='g2').daily,true);
+      assert.equal(disk.games.find(g=>g.id==='g2').name,'绝区零');
+    }
+    await language('zh-CN');
+    assert.equal(await txt('#settingsButton'),'设置');
+    assert.deepEqual(errors,[]);
+    console.log('PASS language round trip');
+    return;
+  }
   assert.deepEqual(await page.locator('.hud-bl .global-actions button').allTextContents(),['设置','退出']);
   assert.ok(await page.locator('.global-actions').evaluate(el=>{
     const [left,right]=Array.from(el.children,b=>b.getBoundingClientRect());
@@ -104,6 +231,25 @@ async function check(browser) {
   await click('#assistantEnabled');
   await page.waitForSelector('#assistantStatus:text-is("已开启")');
   await shot('settings');
+  const command = (fields,watcher=false)=>page.evaluate(([fields,watcher])=>
+    executeAssistantCommand({action:'set_pool_info',gameId:'g0',...fields},null,watcher),[fields,watcher]);
+  const info={currentUp:'甲、乙',nextUp:'丙',poolEndDate:sample[0].versionEndDate,nextStart:'2027-01-02',nextEnd:'2027-01-23'};
+  assert.equal((await command(info,true)).code,'unsupported');
+  assert.equal((await command(info)).saved,true);
+  assert.equal((await command({currentUp:'错',nextStart:'2027-02-29'})).code,'invalid_arguments');
+  assert.equal((await command({})).code,'invalid_arguments');
+  assert.equal((await command({nextUp:'丁'})).game.currentUp,'甲、乙');
+  const listed=(await command({action:'list'})).games.find(g=>g.id==='g0');
+  assert.equal(listed.nextStart,info.nextStart);
+  assert.equal(listed.nextEnd,info.nextEnd);
+  assert.equal((await command({nextEnd:'2026-12-30'})).code,'invalid_arguments');
+  assert.equal(disk.games[0].nextEnd,info.nextEnd);
+  assert.equal(listed.poolEndDate,info.poolEndDate);
+  assert.equal(listed.nextUp,'丁');
+  assert.equal(disk.games[0].currentUp,info.currentUp);
+  assert.equal((await command({nextStart:'',nextEnd:'',currentUp:'',nextUp:''})).saved,true);
+  assert.equal(disk.games[0].nextStart,'');
+  console.log('PASS assistant pool updates, validation, watcher isolation and clearing');
   await click('#assistantEnabled');
   await page.waitForSelector('#assistantStatus:text-is("已关闭")');
   await page.keyboard.press('Escape');
@@ -153,7 +299,20 @@ async function check(browser) {
   await click('#specEditDateBtn');
   await page.fill('#specEndDate','2027-03-11');
   await click('#specSaveDateBtn');
-  await page.waitForFunction(()=>document.querySelector('#specEditDateBtn strong').textContent==='2027.03.11');
+  await page.waitForFunction(()=>document.querySelector('#specEditDateBtn strong').textContent==='03.11');
+  await click('#specLineupBtn');
+  await page.fill('#specCurrentUp','星见雅');
+  await page.fill('#specNextStart','2027-03-12');
+  await page.fill('#specNextEnd','2027-04-02');
+  await page.fill('#specNextUp','浅羽悠真');
+  await click('#specSaveLineup');
+  await page.waitForFunction(()=>document.querySelector('#specNextTime').textContent==='03.12–04.02');
+  assert.equal(await txt('#specCurrentName'),'星见雅');
+  assert.equal(await txt('#specNextName'),'浅羽悠真');
+  await click('#specLineupBtn');
+  assert.equal(await page.inputValue('#specNextStart'),'2027-03-12');
+  await click('#specLineupBtn');
+  if(process.env.BANNER_SHOT) await page.locator('#specimenPanel').screenshot({path:process.env.BANNER_SHOT});
   const row='#specPools [data-pool=character] ';
   const headerTop=(await page.locator('#specimenIndex').boundingBox()).y;
   await click(row+'.spec-reading');
@@ -174,6 +333,10 @@ async function check(browser) {
   await page.waitForSelector(file,{state:'hidden'});
   await page.evaluate(()=>awaitPendingStateSaves());
   const saved=disk.games.find(g=>g.id==='g2');
+  assert.equal(saved.currentUp,'星见雅');
+  assert.equal(saved.nextStart,'2027-03-12');
+  assert.equal(saved.nextEnd,'2027-04-02');
+  assert.equal(saved.nextUp,'浅羽悠真');
   assert.equal(saved.cardLeft,48);
   assert.equal(saved.characterFixed,20);
   assert.equal(saved.versionEndDate,'2027-03-11');

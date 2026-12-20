@@ -1200,6 +1200,45 @@ class Acceptance(unittest.TestCase):
              "path": "" if fallback else app.RULES[game][0] + name}
             for pid in pids])
 
+    def test_suspended_client_ends_once_at_last_live_sample(self):
+        tracker = app.Tracker(self.engine, 30)
+        sample = self.game_processes([42], "白银之城")
+        for t in range(0, 201, 10):
+            if t == 130:
+                sample.suspended = set(sample)
+            tracker.poll(sample, self.now + timedelta(seconds=t), t)
+            self.assertEqual(len(self.store.data["sessions"]), int(t >= 160))
+        row, = self.store.data["sessions"]
+        self.assertEqual(row["duration_s"], 120)
+        self.assertEqual(row["action"], "marked")
+        self.assertFalse(tracker.games)
+
+    def test_transient_suspension_and_live_sibling(self):
+        tracker = app.Tracker(self.engine, 30)
+        sample = self.game_processes([42, 43], "白银之城")
+        sample.suspended = set(sample)
+        tracker.poll(sample, self.now, 0)
+        self.assertFalse(tracker.games)
+        for t in range(10, 141, 10):
+            sample.suspended = {k for k in sample if k.pid == 42 or 50 <= t < 80}
+            tracker.poll(sample, self.now + timedelta(seconds=t), t)
+        tracker.poll({}, self.now + timedelta(seconds=150), 150)
+        row, = self.store.data["sessions"]
+        self.assertEqual(row["duration_s"], 130)
+        self.assertEqual(row["action"], "marked")
+
+    def test_suspended_thread_layout_and_identity(self):
+        buf = bytearray(256 + 96 * 80)
+        app.struct.pack_into("<II24xQ40xQ", buf, 0, 0, 96, 123, 42)
+        for i in range(96):
+            app.struct.pack_into("<II", buf, 256 + i * 80 + 68, 5, 5 if i else 99)
+        candidates = {(42, "123"): "old"}
+        self.assertEqual(app.suspended_rows(buf, len(buf), candidates), {"old"})
+        self.assertFalse(app.suspended_rows(buf, len(buf), {(42, "124"): "new"}))
+        self.assertFalse(app.suspended_rows(buf, len(buf)-1, candidates))
+        app.struct.pack_into("<II", buf, 256 + 68, 2, 0)
+        self.assertFalse(app.suspended_rows(buf, len(buf), candidates))
+
     def test_58_simultaneous_processes_one_short_session_not_double_time(self):
         tracker = app.Tracker(self.engine, 30)
         for tick in range(0, 91, 5):

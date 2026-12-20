@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('list','set_completion','launch','topup_monthcard','set_pool_date','add_pulls','ledger_list','add_ledger')][string]$Action = 'list',
+    [ValidateSet('list','set_completion','launch','topup_monthcard','set_pool_date','set_pool_info','add_pulls','ledger_list','add_ledger')][string]$Action = 'list',
     [string]$GameId = '',
     [ValidateSet('daily','weekly','')][string]$Field = '',
     [ValidateSet('true','false','')][string]$Done = '',
@@ -13,7 +13,8 @@
     [string]$Amount = '',
     [string]$Date = '',
     [ValidateSet('month','quarter','year','all','')][string]$Period = '',
-    [string]$Limit = ''
+    [string]$Limit = '',
+    [string]$CurrentUp, [string]$NextStart, [string]$NextUp, [string]$NextEnd
 )
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
@@ -33,6 +34,19 @@ if ($Action -eq 'set_pool_date') {
     $parsedPoolDate = [datetime]::MinValue
     if ($PoolDate -notmatch '\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z' -or -not [datetime]::TryParseExact($PoolDate,'yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$parsedPoolDate)) { Fail 'invalid_arguments' '请提供有效的YYYY-MM-DD卡池日期' }
     $request.date = $PoolDate
+}
+if ($Action -eq 'set_pool_info') {
+    $keys = @{PoolDate='poolEndDate'; CurrentUp='currentUp'; NextStart='nextStart'; NextEnd='nextEnd'; NextUp='nextUp'}
+    foreach ($key in $keys.Keys) {
+        if (-not $PSBoundParameters.ContainsKey($key)) { continue }
+        $value = [string]$PSBoundParameters[$key]
+        if ($key -in 'PoolDate','NextStart','NextEnd') {
+            $parsed = [datetime]::MinValue
+            if ($value -and -not [datetime]::TryParseExact($value,'yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$parsed)) { Fail 'invalid_arguments' '卡池日期须为有效的YYYY-MM-DD日期' }
+        } elseif ($value.Length -gt 80 -or $value -match '[\r\n]') { Fail 'invalid_arguments' 'UP角色须为80字符以内的单行文本' }
+        $request[$keys[$key]] = $value
+    }
+    if ($request.Count -eq 3) { Fail 'invalid_arguments' '至少提供一项卡池信息' }
 }
 if ($Action -eq 'add_pulls') {
     if (-not $Pool -or $Count -notmatch '\A[1-9][0-9]{0,4}\z') { Fail 'invalid_arguments' '请明确角色/武器池，并提供1到99999的整数抽数' }

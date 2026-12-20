@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Personal G Rhine Terminal VER 2.1 · RHINE ARCHIVE TERMINAL</title>
+<title>Personal G Rhine Terminal VER 2.2 · RHINE ARCHIVE TERMINAL</title>
 <link rel="icon" href='data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 60"%3E%3Cpath d="M32 12 C14 12 14 48 32 48 C48 48 72 12 88 12 C106 12 106 48 88 48 C72 48 48 12 32 12 Z" fill="none" stroke="%23111214" stroke-width="8"/%3E%3C/svg%3E'>
 <link rel="stylesheet" href="rhine-tokens.css">
 <link rel="stylesheet" href="style.css">
@@ -505,6 +505,17 @@
         <div class="spec-dates">
           <button id="specEditDaysBtn" aria-expanded="false" aria-controls="specDaysEditor">月卡剩余<strong></strong></button>
           <button id="specEditDateBtn" aria-expanded="false" aria-controls="specDateEditor">卡池截止<strong></strong><small></small></button>
+          <button id="specLineupBtn" aria-expanded="false" aria-controls="specLineupEditor">
+            <span>当期 UP</span><b id="specCurrentName"></b>
+            <span><span>下期</span> <span id="specNextTime"></span></span><b id="specNextName"></b>
+          </button>
+        </div>
+        <div id="specLineupEditor" class="spec-editor" hidden>
+          <label>当期 UP 角色<input id="specCurrentUp" maxlength="80"></label>
+          <label>下期开池<input id="specNextStart" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label>下期截止<input id="specNextEnd" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label>下期 UP<input id="specNextUp" maxlength="80"></label>
+          <button id="specSaveLineup" class="btn-solid">保存</button>
         </div>
         <div id="specDaysEditor" class="spec-editor" hidden>
           <label>剩余天数 <input type="number" min="0" max="999" required id="specCardDays"></label>
@@ -616,6 +627,9 @@
     <button data-panel="storage" data-n="04" aria-pressed="false">数据管理</button>
   </nav>
   <section id="general" class="config-panel">
+    <label class="config-line"><span>界面语言<small>切换后将重新加载界面。</small></span>
+      <select id="uiLanguage"><option value="zh-CN">简体中文</option><option value="en">English</option><option value="ja">日本語</option></select>
+    </label>
     <label class="config-line"><span>点击窗口 × 时<small>左下「退出」和托盘「完全退出」始终保存并退出。</small></span>
       <select id="exitOnClose" data-option disabled><option value="tray">缩到托盘</option><option value="exit">完全退出</option></select>
     </label>
@@ -670,7 +684,7 @@
 
 <section id="boot-screen" hidden aria-label="个人终端启动">
   <div class="boot-power"></div>
-  <div class="boot-index">ARCHIVE OS　<span>02.10</span></div>
+  <div class="boot-index">ARCHIVE OS　<span>02.20</span></div>
   <div class="boot-dial" aria-hidden="true">
     <svg viewBox="-200 -200 400 400" fill="none" stroke="currentColor">
       <circle r="178" opacity=".27" stroke-dasharray="1 5"/>
@@ -704,6 +718,7 @@
     document.getElementById('boot-screen').hidden=false;
   } else document.querySelector('.daily-caption').hidden=false;
 </script>
+<script src="rhine-i18n.js" defer></script>
 <script src="rhine-boot.js" defer></script>
 <script src="rhine-settings.js" defer></script>
 <script src="app.js" defer></script>

@@ -17,7 +17,7 @@ const STORAGE_KEY = "game_checklist_auto_reset_v3";
     for (const button of [daily, timed]) {
       button.hidden = false;
       button.setAttribute('aria-pressed', String(fullscreen));
-      button.title = fullscreen ? '退出全屏 (Esc / F11)' : '进入全屏 (F11)';
+      button.title = fullscreen ? uiText('退出全屏 (Esc / F11)') : uiText('进入全屏 (F11)');
     }
   });
   window.addEventListener('keydown', e => {
@@ -80,10 +80,10 @@ async function api(endpoint, body, revision = saveRevision){
       body: body === undefined ? undefined : JSON.stringify(body)
     });
     const result = await response.json();
-    if(!response.ok) throw new Error(result.error || "操作失败");
+    if(!response.ok) throw new Error(result.error || uiText("操作失败"));
     return result;
   } catch(error) {
-    if(error.name === 'AbortError') throw new Error('操作超时，请重试；若文件选择窗口已打开，请先关闭它');
+    if(error.name === 'AbortError') throw new Error(uiText('操作超时，请重试；若文件选择窗口已打开，请先关闭它'));
     throw error;
   } finally { clearTimeout(timer); }
 }
@@ -97,14 +97,14 @@ function notify(message){
   box.textContent = message; box.hidden = false;
   clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { box.hidden = true; }, 6000);
 }
-function newGame(name = "新游戏"){
+function newGame(name = uiText("新游戏")){
   return {id:crypto.randomUUID(), name, launchPath:"", processName:"", watchMode:"auto", dailySeconds:120, daily:false, dailyRevision:0, dailyCancelledOn:"", weekly:false,
-    cardLeft:0, cardLastKey:dailyKey(new Date()), versionEndDate:"", characterPulls:0, bannerPulls:0,
+    cardLeft:0, cardLastKey:dailyKey(new Date()), versionEndDate:"", currentUp:"", nextStart:"", nextEnd:"", nextUp:"", characterPulls:0, bannerPulls:0,
     characterFixed:"", bannerFixed:"", characterFixedLocked:false, bannerFixedLocked:false,
     characterGuaranteed:false, bannerGuaranteed:false};
 }
 function normalizeState(parsed){
-  if(!parsed || !Array.isArray(parsed.games) || parsed.games.some(g => !g || typeof g !== "object")) throw new Error("无效的存档格式");
+  if(!parsed || !Array.isArray(parsed.games) || parsed.games.some(g => !g || typeof g !== "object")) throw new Error(uiText("无效的存档格式"));
   const now = new Date(), ids = new Set();
   const num = value => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
   const history = source => Object.fromEntries(Object.entries(source || {}).filter(([key,value]) => Array.isArray(value)).map(([key,value]) => [key,value.map(v => v == null ? null : !!v)]));
@@ -129,6 +129,9 @@ function normalizeState(parsed){
       for(const key of ["characterFixed","bannerFixed"]) item[key] = g[key] == null || g[key] === "" ? "" : num(g[key]);
       item.cardLastKey = /^\d{4}-\d{2}-\d{2}$/.test(g.cardLastKey || "") ? g.cardLastKey : dailyKey(now);
       item.versionEndDate = validVersionDate(g.versionEndDate) ? g.versionEndDate : "";
+      for(const key of ["currentUp","nextUp"]) item[key] = typeof g[key] === "string" ? g[key].slice(0,80) : "";
+      item.nextStart = validVersionDate(g.nextStart) ? g.nextStart : "";
+      item.nextEnd = validVersionDate(g.nextEnd) ? g.nextEnd : "";
       return item;
     })
   };
@@ -145,14 +148,14 @@ async function boot(){
     window.addEventListener("focus", () => { if(autoResetIfNeeded()) render(); });
     if(DESKTOP){
       setInterval(() => { api("heartbeat",{}).catch(() => {}); }, 15000);
-      await setupAssistant().catch(error => { document.getElementById("assistantStatus").textContent = "AI连接未就绪：" + error.message; });
+      await setupAssistant().catch(error => { document.getElementById("assistantStatus").textContent = uiText("AI连接未就绪：") + error.message; });
     }else{
       document.getElementById("assistantEnabled").disabled = true;
-      document.getElementById("assistantStatus").textContent = "请通过桌面版连接AI助手";
+      document.getElementById("assistantStatus").textContent = uiText("请通过桌面版连接AI助手");
     }
   }catch(error){
     window.dispatchEvent(new Event('rhine:archive-error'));
-    document.getElementById("saveStatus").textContent = "读取失败"; notify(error.message + "；请关闭后重试，原存档未覆盖。"); }
+    document.getElementById("saveStatus").textContent = uiText("读取失败"); notify(error.message + uiText("；请关闭后重试，原存档未覆盖。")); }
 }
 function scheduleReset(){
   setTimeout(() => { if(autoResetIfNeeded()) render(); scheduleReset(); }, Math.max(1,nextDailyReset(new Date()).getTime()-Date.now()));
@@ -211,7 +214,7 @@ function enqueueSave(projectGames){
   // must see the committed game list, including changes made while awaiting I/O.
   const revision = ++saveRevision;
   const status = document.getElementById("saveStatus");
-  status.textContent = "保存中…";
+  status.textContent = uiText("保存中…");
   saveQueue = saveQueue.catch(() => {}).then(async () => {
     if(!projectGames && revision !== saveRevision) return;
     const snapshot = projectGames ? projectGames(state) : state;
@@ -221,9 +224,9 @@ function enqueueSave(projectGames){
       state = projectGames(state);
       render();
     }
-    if(revision === saveRevision) status.textContent = "已保存";
+    if(revision === saveRevision) status.textContent = uiText("已保存");
   });
-  saveQueue.catch(error => { status.textContent = "保存失败"; notify("保存失败：" + error.message); });
+  saveQueue.catch(error => { status.textContent = uiText("保存失败"); notify(uiText("保存失败：") + error.message); });
   return saveQueue;
 }
 
@@ -242,8 +245,8 @@ function versionDays(value, now = new Date()){
 }
 function versionCountdown(value, now = new Date()){
   const days = versionDays(value, now);
-  if(days == null) return "未设置日期";
-  return days < 0 ? "已结束" : `剩余 ${days} 天`;
+  if(days == null) return uiText("未设置日期");
+  return days < 0 ? uiText("已结束") : RhineI18n.japanese ? `残り${days}日` : RhineI18n.english ? days + "d left" : `剩余 ${days} 天`;
 }
 
 function gameById(id){ return state.games.find(g => g.id === id) || null; }
@@ -371,7 +374,7 @@ function applyGuarantee(id, pool, value){
   g[pool + "Guaranteed"] = !!value;
   g[pool + "Pulls"] = 0;
   saveWithFeedback("reset");
-  notify(`「${g.name}」${pool === "character" ? "角色" : "武器"}抽数已归零`);
+  notify(RhineI18n.japanese ? `「${g.name}」の${pool === "character" ? "キャラ" : "武器"}ガチャの回数をリセットしました` : RhineI18n.english ? g.name + " · " + (pool === "character" ? "Character" : "Weapon") + " pity reset" : `「${g.name}」${pool === "character" ? uiText("角色") : uiText("武器")}抽数已归零`);
   render();
   return true;
 }
@@ -464,7 +467,7 @@ function saveCurrentWeeklyDraft(){
   recordWeeklySnapshot(weeklyKey(new Date()), state.games.map(g => !!g.weekly));
 }
 
-function recordTodayNow(promptText = "确定要把当前日常勾选状态记录到今天，并清空日常吗？"){
+function recordTodayNow(promptText = uiText("确定要把当前日常勾选状态记录到今天，并清空日常吗？")){
   if(!confirm(promptText)) return;
   const key = dailyKey(new Date());
   recordDailySnapshot(key, state.games.map(g => !!g.daily));
@@ -483,18 +486,18 @@ function renderCalendar(){
 
   if(!active.length){
     el.style.gridTemplateColumns = "1fr";
-    el.innerHTML = '<div class="sub">暂无游戏</div>';
+    el.innerHTML = '<div class="sub">'+uiText('暂无游戏')+'</div>';
     return;
   }
 
   el.style.gridTemplateColumns = `max-content repeat(${active.length}, minmax(22px, 1fr))`;
   const previous = state.weeklyHistory?.[previousWeeklyKey(new Date())];
   let html = '<span aria-hidden="true"></span>' + active.map(({g}, index) =>
-    `<button class="m-head" type="button" data-id="${escapeHtml(g.id)}" title="${escapeHtml(g.name)}" aria-label="${pad(index+1)} ${escapeHtml(g.name)} · 查看档案">${pad(index+1)}</button>`
+    `<button class="m-head" type="button" data-id="${escapeHtml(g.id)}" title="${escapeHtml(g.name)}" aria-label="${pad(index+1)} ${escapeHtml(g.name)} · ${uiText('查看档案')}">${pad(index+1)}</button>`
   ).join("");
-  html += '<span class="m-date week-label">上周周常</span>' + active.map(({g, i}) => {
+  html += '<span class="m-date week-label">'+uiText('上周周常')+'</span>' + active.map(({g, i}) => {
     const done = !!previous?.[i];
-    const label = escapeHtml(g.name) + " 上周周常" + (done ? "已完成" : "未完成");
+    const label = escapeHtml(g.name) + uiText(" 上周周常") + (done ? uiText("已完成") : uiText("未完成"));
     return `<span class="week-mark${done ? " done" : ""}" data-id="${escapeHtml(g.id)}" role="img" aria-label="${label}" title="${label}">${done ? "✓" : ""}</span>`;
   }).join("");
 
@@ -503,7 +506,7 @@ function renderCalendar(){
     const cells = active.map(x => {
       const v = rec ? rec[x.i] : null;
       const who = escapeHtml(x.g.name);
-      return `<span class="cell${v ? ' yes' : ''}" data-id="${escapeHtml(x.g.id)}" title="${formatKeyShort(key)} ${who}：${v ? '已完成' : '未完成'}">${v ? '✓' : '×'}</span>`;
+      return `<span class="cell${v ? ' yes' : ''}" data-id="${escapeHtml(x.g.id)}" title="${formatKeyShort(key)} ${who}：${v ? uiText('已完成') : uiText('未完成')}">${v ? '✓' : '×'}</span>`;
     }).join("");
     return `<span class="m-date">${formatKeyShort(key)}</span>` + cells;
   }).join("");
@@ -512,11 +515,11 @@ function renderCalendar(){
 }
 
 function manualClearDaily(){
-  recordTodayNow("确定要把当前日常状态记录到今天，并清空所有日常勾选吗？");
+  recordTodayNow(uiText("确定要把当前日常状态记录到今天，并清空所有日常勾选吗？"));
 }
 
 function recordLastWeekNow(){
-  if(!confirm("确定要把当前周常勾选状态补录为上周记录吗？适合在今天已经显示‘无记录’时手动补救。")) return;
+  if(!confirm(uiText("确定要把当前周常勾选状态补录为上周记录吗？适合在今天已经显示‘无记录’时手动补救。"))) return;
   const key = previousWeeklyKey(new Date());
   recordWeeklySnapshot(key, state.games.map(g => !!g.weekly));
   save();
@@ -524,7 +527,7 @@ function recordLastWeekNow(){
 }
 
 function manualClearWeekly(){
-  if(!confirm("确定要清空所有周常勾选吗？")) return;
+  if(!confirm(uiText("确定要清空所有周常勾选吗？"))) return;
   state.games.forEach(g => { g.weekly = false; });
   state.lastWeeklyKey = weeklyKey(new Date());
   save();
@@ -532,7 +535,7 @@ function manualClearWeekly(){
 }
 
 function resetEverything(){
-  if(!confirm("确定要全部重置吗？游戏名、勾选状态、月卡剩余、抽卡记录、大保底状态、小日历都会恢复初始状态。")) return;
+  if(!confirm(uiText("确定要全部重置吗？游戏名、勾选状态、月卡剩余、抽卡记录、大保底状态、小日历都会恢复初始状态。"))) return;
   state = freshState();
   save();
   render();
@@ -612,18 +615,18 @@ async function launchGame(id){
   const announce = window.RhineAudio?.receipt();
   if(!DESKTOP){
     announce?.('launchFailed');
-    notify('启动功能请通过「启动小助手.cmd」打开桌面版使用。');
+    notify(uiText('启动功能请通过「启动小助手.cmd」打开桌面版使用。'));
     return;
   }
   try{
     await save();
     const result = await api('launch',{id});
-    if(result.ok === false) throw new Error(result.error || '请求未获确认');
+    if(result.ok === false) throw new Error(result.error || uiText('请求未获确认'));
     announce?.('launch');
-    notify('已发送启动请求');
+    notify(uiText('已发送启动请求'));
   } catch(error){
     announce?.('launchFailed');
-    notify('启动失败：'+error.message);
+    notify(uiText('启动失败：')+error.message);
   }
 }
 
@@ -633,7 +636,7 @@ async function setupAssistant(){
   const settings = await api("assistant/settings");
   assistantAllowed = settings.enabled === true;
   checkbox.checked = assistantAllowed;
-  const showStatus = () => { status.textContent = assistantAllowed ? "已开启" : "已关闭"; };
+  const showStatus = () => { status.textContent = assistantAllowed ? uiText("已开启") : uiText("已关闭"); };
   showStatus();
   checkbox.addEventListener("change", async () => {
     checkbox.disabled = true;
@@ -642,7 +645,7 @@ async function setupAssistant(){
       assistantAllowed = result.enabled === true;
       checkbox.checked = assistantAllowed;
       showStatus();
-    }catch(error){ checkbox.checked = assistantAllowed; status.textContent = "开关未保存：" + error.message; }
+    }catch(error){ checkbox.checked = assistantAllowed; status.textContent = uiText("开关未保存：") + error.message; }
     finally{ checkbox.disabled = false; }
   });
   setTimeout(pollAssistant, 0);
@@ -701,7 +704,7 @@ async function executeAssistantCommand(request, signature, localWatcher = false)
       request.field === 'daily' && request.done === true && request.expectedDay && Number.isSafeInteger(request.expectedDailyRevision)))
       return {ok:false,code:'unsupported',message:'不支持的计时操作'};
     if(!localWatcher && !assistantAllowed) return {ok:false,code:"disabled",message:"AI操作已关闭，指令未执行"};
-    if(!request || !["list","set_completion","launch","topup_monthcard","set_pool_date","add_pulls","ledger_list","add_ledger"].includes(request.action)) return {ok:false,code:"unsupported",message:"不支持此操作"};
+    if(!request || !["list","set_completion","launch","topup_monthcard","set_pool_date","set_pool_info","add_pulls","ledger_list","add_ledger"].includes(request.action)) return {ok:false,code:"unsupported",message:"不支持此操作"};
     if(request.action === "ledger_list"){
       if(!window.RhineLedger || typeof window.RhineLedger.list !== "function") return {ok:false,code:"ledger_unavailable",message:"账本模块尚未就绪"};
       return await window.RhineLedger.list({period:request.period,game:request.game,limit:request.limit});
@@ -709,7 +712,12 @@ async function executeAssistantCommand(request, signature, localWatcher = false)
     if(request.action === "add_ledger"){
       if(!window.RhineLedger || typeof window.RhineLedger.add !== "function") return {ok:false,code:"ledger_unavailable",message:"账本模块尚未就绪"};
       const ledgerResult = await window.RhineLedger.add({game:request.game,subType:request.subType,tag:request.tag,amount:request.amount,date:request.date}, request.requestId, signature);
-      if(ledgerResult && ledgerResult.ok && ledgerResult.message) notify("AI：" + ledgerResult.message);
+      if(ledgerResult?.ok && ledgerResult.message) {
+        const tx = ledgerResult.transaction;
+        if (tx && (RhineI18n.english || RhineI18n.japanese)) {
+          notify(['AI', uiText('已入账'), tx.game, uiText(tx.subType), '¥'+tx.amount, tx.tag, tx.date].join(' · '));
+        } else notify("AI：" + ledgerResult.message);
+      }
       return ledgerResult;
     }
     if(autoResetIfNeeded()) render();
@@ -719,6 +727,31 @@ async function executeAssistantCommand(request, signature, localWatcher = false)
     }
     const game = state.games.find(g => g.id === request.gameId);
     if(!game) return {ok:false,code:"game_not_found",message:"游戏不存在，请重新查看游戏列表"};
+    if(request.action === "set_pool_info"){
+      const patch = {};
+      for(const key of ["poolEndDate","currentUp","nextStart","nextEnd","nextUp"]){
+        if(!Object.prototype.hasOwnProperty.call(request,key)) continue;
+        const value = request[key];
+        const date = key === "poolEndDate" || key === "nextStart" || key === "nextEnd";
+        if(typeof value !== "string" || (date ? value !== "" && !validVersionDate(value) : value.length > 80 || /[\r\n]/.test(value)))
+          return {ok:false,code:"invalid_arguments",message:"卡池信息无效：" + key};
+        patch[key === "poolEndDate" ? "versionEndDate" : key] = value.trim();
+      }
+      if(!Object.keys(patch).length) return {ok:false,code:"invalid_arguments",message:"至少提供一项卡池信息"};
+      const start = patch.nextStart ?? game.nextStart, end = patch.nextEnd ?? game.nextEnd;
+      if(start && end && start > end)
+        return {ok:false,code:"invalid_arguments",message:"下期截止日期不能早于开始日期"};
+      Object.assign(game,patch);
+      render();
+      try{ await flushAssistantSave(); }
+      catch(error){
+        return {ok:false,code:"save_failed",applied:true,saved:false,message:"卡池信息保存未确认：" + error.message,game:assistantGameSnapshot(game)};
+      }
+      if(!state.games.includes(game) || Object.entries(patch).some(([key,value])=>game[key] !== value))
+        return {ok:false,code:"state_changed",applied:true,saved:true,message:"保存期间卡池信息已变化，请重新查询"};
+      notify(["AI",game.name,uiText("卡池追踪")].join(" · "));
+      return {ok:true,applied:true,saved:true,message:"已更新「"+game.name+"」卡池信息",game:assistantGameSnapshot(game)};
+    }
     if(["topup_monthcard","set_pool_date","add_pulls"].includes(request.action)){
       let field, expected, message, before, added;
       const appliedDay = dailyKey(new Date());
@@ -757,7 +790,23 @@ async function executeAssistantCommand(request, signature, localWatcher = false)
       if(!state.games.includes(game) || game[field] !== expected || (request.action === "topup_monthcard" && dailyKey(new Date()) !== appliedDay)){
         return {ok:false,code:"state_changed",applied:true,saved:true,message:"本次操作已应用，但保存期间记录或刷新周期发生变化，请重新查看当前状态，不要重复充值或累加抽数"};
       }
-      notify("AI：" + message);
+      // The saved assistant receipt keeps its original text. Localize only the notification.
+      if (RhineI18n.english || RhineI18n.japanese) {
+        let detail;
+        if (field === "versionEndDate") {
+          detail = uiText("卡池截止") + " " + expected + " · " + versionCountdown(expected);
+        } else if (field === "cardLeft") {
+          detail = RhineI18n.japanese ? `月パス ＋${added}日 · 残り${expected}日` :
+            `Pass +${added}d · ${expected}d left`;
+          if (added < 29) detail += " · " + uiText("已达上限");
+        } else {
+          const pool = uiText(request.pool === "character" ? "角色" : "武器");
+          detail = RhineI18n.japanese ? `${pool}ガチャ ＋${added}回 · 計${expected}回` :
+            `${pool} pulls +${added} · ${expected} total`;
+          if (added < request.count) detail += " · " + uiText("已达上限");
+        }
+        notify(["AI", game.name, detail].join(" · "));
+      } else notify("AI：" + message);
       return success;
     }
     if(request.action === "set_completion"){
@@ -785,14 +834,18 @@ async function executeAssistantCommand(request, signature, localWatcher = false)
       }
       if(dailyChanged) publishDailyChange(game, "auto", appliedDay, firstComplete);
       const message = `已将「${game.name}」的${request.field === "daily" ? "日常" : "周常"}设为${request.done ? "已完成" : "未完成"}`;
-      notify((localWatcher ? "自动打卡 · " : "AI · ") + message);
+      const label = localWatcher ? uiText("自动打卡") : "AI";
+      const detail = RhineI18n.english || RhineI18n.japanese
+        ? [game.name, uiText(request.field === "daily" ? "日常" : "周常"), uiText(request.done ? "已完成" : "未完成")].join(" · ")
+        : message;
+      notify(label + " · " + detail);
       return {ok:true,message,day:appliedDay,week:appliedWeek,game:{id:game.id,name:game.name,daily:game.daily,weekly:game.weekly}};
     }
     if(!game.launchPath) return {ok:false,code:"launch_not_configured",message:"请先在设置中为此游戏配置启动位置"};
     await flushAssistantSave();
     await api("launch", {id:game.id});
     const message = `已向系统发送「${game.name}」启动请求`;
-    notify("AI：" + message);
+    notify(RhineI18n.english || RhineI18n.japanese ? "AI · " + game.name + " · " + uiText("已发送启动请求") : "AI：" + message);
     return {ok:true,message};
   }catch(error){
     return {ok:false,code:"operation_failed",message:error.message + "；未确认操作成功，请检查保存状态和当前界面"};
@@ -801,6 +854,7 @@ async function executeAssistantCommand(request, signature, localWatcher = false)
 function assistantGameSnapshot(game){
   return {id:game.id,name:game.name,daily:game.daily,dailyRevision:game.dailyRevision,
     dailyCancelledOn:game.dailyCancelledOn,weekly:game.weekly,cardLeft:game.cardLeft,
+    currentUp:game.currentUp,nextStart:game.nextStart,nextEnd:game.nextEnd,nextUp:game.nextUp,
     poolEndDate:game.versionEndDate,poolRemaining:versionCountdown(game.versionEndDate),canLaunch:!!game.launchPath,
     characterPulls:game.characterPulls,weaponPulls:game.bannerPulls,
     characterTargetTotal:game.characterFixed,weaponTargetTotal:game.bannerFixed,
@@ -814,7 +868,7 @@ function resetExitButton(){
   button.disabled = false;
   button.classList.remove('is-busy');
   button.removeAttribute('aria-busy');
-  button.textContent = '退出';
+  button.textContent = uiText('退出');
 }
 
 async function exitTerminal(event){
@@ -823,11 +877,11 @@ async function exitTerminal(event){
   button.disabled = true;
   button.classList.add('is-busy');
   button.setAttribute('aria-busy', 'true');
-  button.textContent = '退出中…';
+  button.textContent = uiText('退出中…');
   try {
     if(!DESKTOP){
       await save();
-      notify('请关闭此预览页面。');
+      notify(uiText('请关闭此预览页面。'));
     } else {
       if(document.documentElement.dataset.audio !== 'off' && window.RhineAudio){
         try { await window.RhineAudio.voice('exit'); } catch {}
@@ -838,7 +892,7 @@ async function exitTerminal(event){
       exitAckTimer=setTimeout(()=>{
         if(!button.disabled || window.terminalClosing) return;
         resetExitButton();
-        notify('未收到退出确认，请右键托盘图标选择「完全退出」。');
+        notify(uiText('未收到退出确认，请右键托盘图标选择「完全退出」。'));
       },3000);
       return;
     }
@@ -864,16 +918,16 @@ function setupSettings(){
   document.getElementById('importFile').addEventListener('change',async e=>{
     const file=e.target.files[0];if(!file)return;
     try{
-      if(file.size>4*1024*1024)throw new Error('文件过大');
+      if(file.size>4*1024*1024)throw new Error(uiText('文件过大'));
       const data=JSON.parse(await file.text());const replacement=normalizeState(data.state||data);
-      if(!confirm('导入会替换游戏设置和日常记录，账本和计时时长保持不变。是否继续？'))return;
+      if(!confirm(uiText('导入会替换游戏设置和日常记录，账本和计时时长保持不变。是否继续？')))return;
       const previous=state;
       // Older daily exports included the time page's local selection.
       replacement.trackedIds=previous.trackedIds;
       state=replacement;
       try{autoResetIfNeeded();await save();}catch(error){state=previous;throw error;}
-      render();dialog.dispatchEvent(new Event('games-replaced'));notify('日常记录已导入');
-    }catch(error){notify('导入失败：'+error.message);}finally{e.target.value='';}
+      render();dialog.dispatchEvent(new Event('games-replaced'));notify(uiText('日常记录已导入'));
+    }catch(error){notify(uiText('导入失败：')+error.message);}finally{e.target.value='';}
   });
 }
 

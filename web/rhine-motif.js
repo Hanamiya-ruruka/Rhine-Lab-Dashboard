@@ -2439,7 +2439,7 @@ void main() {
   function printAnalysis(meta) {
     const ctx = ensureHeroCanvas();
     const white = '#f1efe9', grey = '#abaeae', amber = '#ff8022';
-    const mono = 'Consolas, monospace', sans = 'Arial, "Microsoft YaHei UI", sans-serif';
+    const mono = 'Consolas, monospace', sans = RhineI18n.japanese ? 'Arial, "Yu Gothic UI", Meiryo, sans-serif' : 'Arial, "Microsoft YaHei UI", sans-serif';
     const rect = (x,y,w,h,color) => {
       ctx.fillStyle = color;
       ctx.fillRect(x,y,w,h);
@@ -2461,14 +2461,14 @@ void main() {
     ctx.fillStyle = white;
     ctx.textAlign = 'left';
     drawFittedText(ctx,meta.title,42,150,710,46,30,s=>'700 '+s+'px '+sans);
-    label('累计时长  /  HOURS',42,203,21,grey,mono);
+    label(uiText('累计时长  /  HOURS'),42,203,21,grey,mono);
     ctx.fillStyle = white;
     drawFittedText(ctx,meta.hoursText,38,289,468,92,54,s=>'500 '+s+'px Arial');
-    label('组内排名',752,203,21,grey,sans,'right');
+    label(uiText('组内排名'),752,203,21,grey,sans,'right');
     label(String(meta.rank).padStart(2,'0')+' / '+String(meta.totalInBank).padStart(2,'0'),755,282,45,white,mono,'right');
     if (meta.activity) {
       const {daily, windows, active, key, partial} = meta.activity;
-      const headings = [key.slice(5).replace('-','.')+' 当日','近 7 日','近 30 日'];
+      const headings = [key.slice(5).replace('-','.')+uiText(' 当日'),uiText('近 7 日'),uiText('近 30 日')];
       rect(42,316,716,1,'#777a7a');
       for (const [i,value] of windows.entries()) {
         const x = [42,400,758][i], align = ['left','center','right'][i];
@@ -2483,9 +2483,9 @@ void main() {
         rect(x,505,19,2,i>=23 ? amber : '#616768');
       });
       label(meta.durationText,42,554,26);
-      label((partial?'部分记录':'本地')+'  /  活跃 '+active+' 天',758,554,24,partial?amber:grey,sans,'right');
+      label((partial?uiText('部分记录'):uiText('本地'))+uiText('  /  活跃 ')+active+uiText(' 天'),758,554,24,partial?amber:grey,sans,'right');
     } else {
-      const gauges = [['组内占比', meta.share],['总时长占比',meta.totalShare]];
+      const gauges = [[uiText('组内占比'), meta.share],[uiText('总时长占比'),meta.totalShare]];
       for (const [index,[title,value]] of gauges.entries()) {
         const y = 345+index*66;
         label(title,42,y+7,24);
@@ -2495,10 +2495,10 @@ void main() {
         label(value.toFixed(1)+'%',756,y+8,32,index ? white : amber,mono,'right',700);
       }
       rect(42,454,716,1,'#777a7a');
-      label(meta.sessions>0 ? '本地会话' : '时长折算',42,495,22,grey);
+      label(meta.sessions>0 ? uiText('本地会话') : uiText('时长折算'),42,495,22,grey);
       label(meta.durationText,42,546,29,white);
-      label('数据来源',755,495,22,grey,sans,'right');
-      label(meta.source==='STEAM'?'Steam 累计':'本地进程计时',755,546,27,white,sans,'right');
+      label(uiText('数据来源'),755,495,22,grey,sans,'right');
+      label(meta.source==='STEAM'?uiText('Steam 累计'):uiText('本地进程计时'),755,546,27,white,sans,'right');
     }
     ctx.restore();
     gl.activeTexture(gl.TEXTURE2);
