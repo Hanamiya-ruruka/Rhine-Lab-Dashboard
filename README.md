@@ -1,4 +1,4 @@
-# Rhine Lab Dashboard
+# Rhine Lab Dashboard V2.1
 
 **莱茵生命个人终端**是一款 Windows 桌面应用，用来记录游戏日常、消费和游玩时长。
 
