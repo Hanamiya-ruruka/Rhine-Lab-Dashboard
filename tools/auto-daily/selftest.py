@@ -243,6 +243,33 @@ class Acceptance(unittest.TestCase):
         self.assertIsNone(app.match_process(r"D:\other.exe", "DEMO.exe")[0])
         self.assertIn("Demo", app.TRACK_ONLY)
 
+    def test_local_track_only_keeps_rule_without_terminal_game(self):
+        for field in ("RULES", "EXTRA_PREFIXES", "NAME_FALLBACK", "CUSTOM_EXES", "GAME_IDS", "DAILY_SECONDS"):
+            self.enterContext(patch.dict(getattr(app, field), {}))
+        for field in ("TRACKED_GAMES", "TRACK_ONLY", "LOCAL_TRACK_ONLY"):
+            self.enterContext(patch.object(app, field, getattr(app, field)))
+        config = {"RULES": {"后台计时": [r"C:\Apps\Demo\\", []]}, "TRACK_ONLY": ["后台计时"]}
+        (self.root / "watcher-paths.json").write_text(json.dumps(config), encoding="utf-8")
+        app.load_local_paths(self.root)
+        app.apply_host_rules({"games": [{"name": self.game, "id": "old", "watchMode": "auto"}]})
+        self.assertEqual(app.match_process(r"C:\Apps\Demo\Game.exe", "Game.exe"), ("后台计时", "path"))
+        self.assertIn("后台计时", app.TRACK_ONLY)
+        self.assertIn("后台计时", app.TRACKED_GAMES)
+        self.assertNotIn("后台计时", app.GAME_IDS)
+        row = self.engine.session("后台计时", r"C:\Apps\Demo\Game.exe",
+                                  self.now - timedelta(seconds=121), self.now, 121)
+        self.assertEqual((row["action"], row["reason"]), ("tracked", "track_only"))
+        self.assertFalse(self.fake.writes)
+
+    def test_local_track_only_requires_matching_rule(self):
+        with patch.dict(app.RULES), patch.object(app, "LOCAL_TRACK_ONLY", app.LOCAL_TRACK_ONLY):
+            config = {"RULES": {"示例": [r"C:\Apps\Demo", []]}, "TRACK_ONLY": ["不存在的游戏"]}
+            (self.root / "watcher-paths.json").write_text(json.dumps(config), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                app.load_local_paths(self.root)
+            self.assertNotIn("示例", app.RULES)
+            self.assertEqual(app.LOCAL_TRACK_ONLY, frozenset())
+
     def test_managed_rejects_replacement_game_with_same_name(self):
         with patch.object(app, "MANAGED", "isolated"), patch.dict(app.GAME_IDS, {self.game: "different"}), \
                 patch.object(app.HelperHTTP, "_connection", return_value=("http://127.0.0.1:30000", "mock")):

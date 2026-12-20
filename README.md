@@ -219,6 +219,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File $helper -Action ledger_l
 ```
 
 - 键名要与终端里的游戏名完全一致，且只配置一次。计时规则选择「计时并打卡」或「仅计时」。
+- 只想在后台记时长、不要在日常列表里出现，可以把游戏名写进 `watcher-paths.json` 的 `TRACK_ONLY` 并在 `RULES` 里配同名规则，不必在「游戏管理」建条目；这类游戏只出现在时长档案里。
 - 第一项是本体所在目录，也会匹配子目录。尽量选范围小的目录，避免把同盘其他游戏算进去。
 - 第二项是要排除的程序完整路径。没有排除项就写 `()`，只有一条时保留末尾逗号。另一个安装位置可以加到 `EXTRA_PREFIXES`。
 - **使用目录规则时，把界面里的「游戏进程名」留空。** [`apply_host_rules`](tools/auto-daily/auto_daily.py#L88) 会优先使用手填的进程名，替换该游戏的目录规则。具体匹配顺序见 [`match_process`](tools/auto-daily/auto_daily.py#L162)。

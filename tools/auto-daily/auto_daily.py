@@ -67,6 +67,8 @@ EXTRA_PREFIXES = {}
 # Riot Client provides client uptime only, independent of which Riot title is open.
 RIOT_CLIENT = r"C:\Riot Games\Riot Client\RiotClientServices.exe"
 TRACK_ONLY = frozenset({"瓦洛兰特"})
+# 仅计时且不写入终端日常的游戏（来自 watcher-paths.json 的同名字段）。
+LOCAL_TRACK_ONLY = frozenset()
 # 如需仅保留历史统计，可在本机配置 RETIRED_GAMES。
 RETIRED_GAMES = frozenset()
 TRACKED_GAMES = frozenset(RULES) | TRACK_ONLY | RETIRED_GAMES
@@ -109,6 +111,10 @@ def apply_host_rules(state):
         DAILY_SECONDS[name] = seconds if type(seconds) is int and 1 <= seconds <= 86400 else MIN_SECONDS
         if game.get("watchMode") == "time":
             TRACK_ONLY |= {name}
+    # 本机仅计时名单：不依赖终端游戏条目，保留 RULES 且不产生日常目标。
+    local_only = {name for name in LOCAL_TRACK_ONLY if name in RULES} - {g.get("name") for g in games}
+    active |= local_only
+    TRACK_ONLY |= local_only
     TRACKED_GAMES |= active
     for name in list(RULES):
         if name not in active or name in CUSTOM_EXES.values():
@@ -1862,7 +1868,8 @@ def doctor(root=ROOT):
             error = exc
     checks.append(check_helper_connection(file_status, error))
     if file_status == "present" and error is None:
-        checks.append(check_helper_payload(result, RULES, day_key(now_jst())))
+        expected = {name: rule for name, rule in RULES.items() if name not in LOCAL_TRACK_ONLY}
+        checks.append(check_helper_payload(result, expected, day_key(now_jst())))
     checks.append(check_python_version(sys.version_info))
     checks.append(check_watch_lock(*probe_watch_lock(root / "data" / "watch.lock")))
     checks.append(check_logs_writable(*probe_logs_writable(root / "logs")))
@@ -1874,7 +1881,7 @@ def doctor(root=ROOT):
 
 def load_local_paths(directory):
     """Apply per-user overrides once, before the host selects active rules."""
-    global RIOT_CLIENT, RETIRED_GAMES, TRACKED_GAMES
+    global RIOT_CLIENT, RETIRED_GAMES, TRACKED_GAMES, LOCAL_TRACK_ONLY, TRACK_ONLY
     if directory is None:
         return
     try:
@@ -1894,7 +1901,8 @@ def load_local_paths(directory):
         return tuple(path(v) for v in values)
 
     try:
-        if not isinstance(data, dict) or data.keys() - {"RULES", "EXTRA_PREFIXES", "RIOT_CLIENT", "RETIRED_GAMES"}:
+        if (not isinstance(data, dict)
+                or data.keys() - {"RULES", "EXTRA_PREFIXES", "RIOT_CLIENT", "RETIRED_GAMES", "TRACK_ONLY"}):
             raise ValueError
         rules = {}
         for game, entry in data.get("RULES", {}).items():
@@ -1906,12 +1914,20 @@ def load_local_paths(directory):
         history = data.get("RETIRED_GAMES", list(RETIRED_GAMES))
         if not isinstance(history, list) or not all(isinstance(g, str) and g.strip() for g in history):
             raise ValueError
+        local_only = data.get("TRACK_ONLY", [])
+        if not isinstance(local_only, list) or not all(isinstance(g, str) and g.strip() for g in local_only):
+            raise ValueError
+        merged = {**RULES, **rules}
+        if any(name not in merged for name in local_only):
+            raise ValueError
     except (ValueError, AttributeError, TypeError) as exc:
         raise ValueError("invalid watcher-paths.json") from exc
     RULES.update(rules)
     EXTRA_PREFIXES.update(extra)
     RIOT_CLIENT = riot
     RETIRED_GAMES = frozenset(history)
+    LOCAL_TRACK_ONLY = frozenset(local_only)
+    TRACK_ONLY = TRACK_ONLY | LOCAL_TRACK_ONLY
     TRACKED_GAMES = frozenset(RULES) | TRACK_ONLY | RETIRED_GAMES
 
 

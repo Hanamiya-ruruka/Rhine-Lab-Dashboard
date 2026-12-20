@@ -79,12 +79,14 @@ python .\tools\auto-daily\auto_daily.py --doctor
   "RULES": {
     "示例游戏": ["C:\\Games\\Demo\\Client", ["C:\\Games\\Demo\\Client\\Updater.exe"]]
   },
+  "TRACK_ONLY": ["示例游戏"],
   "EXTRA_PREFIXES": {},
   "RETIRED_GAMES": []
 }
 ```
 
 - RULES 的键与终端游戏名一致，每项依次填写游戏目录和需要排除的完整程序路径列表。游戏管理中手填的进程名优先。
+- TRACK_ONLY 可列出只记时长、不进终端日常的游戏名（每个名字必须同时在 RULES 中有规则）。这类游戏不需要在终端「游戏管理」里建条目，只出现在时长档案里，不触发打卡或任何写入。
 - EXTRA_PREFIXES 可为同一游戏列出其他安装目录，RETIRED_GAMES 可列出仅保留历史时长的游戏名。可选的 RIOT_CLIENT 为客户端程序的完整路径。
 - 文件仅供当前 Windows 用户使用。请勿将其放入仓库或分发包。
 
