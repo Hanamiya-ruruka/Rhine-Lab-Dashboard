@@ -833,6 +833,19 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(list(first.matches.values()), ["path"])
         self.assertNotEqual(list(first), list(second))
 
+    def test_upgrade_requires_idle_sample_after_request(self):
+        control = str(self.root / "worker")
+        request = Path(control + ".upgrade")
+        request.touch()
+        self.assertFalse(app.upgrade_idle(control, False, True, {}))
+        self.assertFalse(app.upgrade_idle(control, True, False, {}))
+        self.assertFalse(app.upgrade_idle(control, True, True, {"playing": object()}))
+        self.assertTrue(Path(control + ".blocked").exists())
+        self.assertEqual(Path(control + ".activity").read_text(), "busy")
+        self.assertTrue(app.upgrade_idle(control, True, True, {}))
+        request.unlink()
+        self.assertFalse(app.upgrade_idle(control, True, True, {}))
+
     def test_36_watch_interval_default_and_configuration(self):
         for arguments, expected in ((["--watch"], 10), (["--watch", "--interval", "2.5"], 2.5)):
             with patch.object(app.sys, "argv", ["auto_daily.py", *arguments]), patch.object(app, "watch") as watch:
@@ -2746,7 +2759,9 @@ class SteamPlaytimeTests(unittest.TestCase):
 def run():
     suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case)
                                for case in (Acceptance, DoctorTests, PlaytimeTracking, SteamPlaytimeTests))
-    result = unittest.TextTestRunner(verbosity=0, resultclass=Results, stream=__import__("sys").stdout).run(suite)
+    # CLI dispatch exercises main(), which otherwise imports the user's private path overrides.
+    with tempfile.TemporaryDirectory() as folder, patch.object(app, "TERMINAL_DATA_DIR", Path(folder)):
+        result = unittest.TextTestRunner(verbosity=0, resultclass=Results, stream=__import__("sys").stdout).run(suite)
     return 0 if result.wasSuccessful() else 1
 
 

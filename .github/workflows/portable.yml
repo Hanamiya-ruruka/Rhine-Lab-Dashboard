@@ -21,6 +21,8 @@ jobs:
       - name: Build and verify
         shell: pwsh
         run: |
+          ./tools/check-updates.ps1
+          ./tools/check-installer.ps1
           $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { '' }
           ./build/Package.ps1 -Tag $tag
           ./build/Test-Package.ps1 -Zip (Get-Item build/releases/*.zip).FullName

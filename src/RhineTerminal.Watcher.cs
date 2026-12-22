@@ -58,7 +58,7 @@ public partial class RhineTerminal
         watcherProcess = null;
         watcherSecret = null;
         if (control != null)
-            foreach (var ext in new[] { ".stop", ".ready", ".saved" })
+            foreach (var ext in new[] { ".stop", ".ready", ".saved", ".activity", ".blocked", ".upgrade" })
                 try { File.Delete(control + ext); } catch (Exception ex) { Trace(ex.Message); }
     }
     void Supervise()
@@ -124,16 +124,24 @@ public partial class RhineTerminal
         stopping = true;
         try
         {
-            if (!watcherProcess.HasExited) File.WriteAllText(control + ".stop", "");
+            if (installing) File.Delete(control + ".blocked");
+            if (!watcherProcess.HasExited) File.WriteAllText(control + (installing ? ".upgrade" : ".stop"), "");
             var wait = Stopwatch.StartNew();
             while (!watcherProcess.HasExited && !File.Exists(control + ".saved") &&
-                   wait.ElapsedMilliseconds < 20000) await Task.Delay(100);
+                   wait.ElapsedMilliseconds < 20000) {
+                if (installing && File.Exists(control + ".blocked")) throw new IOException(Ui("请等待当前操作完成"));
+                await Task.Delay(100);
+            }
             bool saved = File.Exists(control + ".saved");
+            if (installing && !saved) throw new IOException(Ui("计时器没有确认保存，请检查数据目录"));
             if (!saved && !watcherProcess.HasExited) throw new IOException(Ui("计时器仍在保存，请稍后重试"));
             bool failed = !saved && File.Exists(control + ".ready");
             ReleaseWatcher();
             if (failed) throw new IOException(Ui("计时器没有确认保存，请检查数据目录"));
         }
-        finally { stopping = false; }
+        finally {
+            stopping = false;
+            if (installing && control != null) File.Delete(control + ".upgrade");
+        }
     }
 }

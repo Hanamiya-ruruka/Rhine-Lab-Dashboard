@@ -118,4 +118,6 @@
 }
 #general #updateSection .config-line {min-height:58px;padding-block:9px;flex-wrap:wrap}
 #updateSection .update-actions {display:flex;flex-wrap:wrap;gap:8px}
+#updateInstall {padding:7px 13px}
+#updateSection .config-line > .update-actions {flex-shrink:1}
 #updateSection.has-update #updateVersions {color:#984000}

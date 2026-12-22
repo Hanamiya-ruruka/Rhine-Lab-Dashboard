@@ -1287,6 +1287,20 @@ def sample_processes(interval, scan=process_snapshot, *, capacity=256):
         worker.join(timeout=2)
 
 
+def upgrade_idle(control, requested, scan_ok, games):
+    """A stop request must be followed by a fresh, successful idle sample."""
+    idle = scan_ok and not games
+    try:
+        atomic_text(Path(control + ".activity"), "idle" if idle else "busy")
+        if requested and Path(control + ".upgrade").exists():
+            if idle:
+                return True
+            Path(control + ".blocked").touch()
+    except OSError:
+        pass
+    return False
+
+
 def watch(args):
     if os.name != "nt":
         raise RuntimeError("--watch requires Windows")
@@ -1330,6 +1344,7 @@ def watch(args):
                     if MANAGED and (Path(MANAGED + ".stop").exists() or
                                     not process_alive(int(os.environ["RHINE_PARENT"]))):
                         break
+                    upgrade = MANAGED and Path(MANAGED + ".upgrade").exists()
                     try:
                         batch = [samples.get(timeout=0.5)]
                     except Empty:
@@ -1352,6 +1367,9 @@ def watch(args):
                         else:
                             scan_failed = False
                             tracker.poll(processes, observed_at, tick)
+
+                    if MANAGED and upgrade_idle(MANAGED, upgrade, not scan_failed, tracker.games):
+                        break
 
                     try:
                         address, _ = api._connection()

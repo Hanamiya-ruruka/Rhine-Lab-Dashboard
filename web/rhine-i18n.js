@@ -8,6 +8,14 @@ const RhineI18n = (() => {
   // Keep native dialogs and the tray in sync, including upgrades from web-only builds.
   window.chrome?.webview?.postMessage?.('rhine:language:' + (english || japanese ? language : 'zh-CN'));
   const en = {
+    "一键更新": "Update now",
+    "重启并安装": "Restart and install",
+    "下载并校验中": "Downloading and verifying",
+    "更新包已验证，请确认重启。": "Verified. Restart to install.",
+    "等待计时结束或后台服务就绪。": "Waiting for tracking to end or the service to become ready.",
+    "下载或签名校验失败，原版本未更改。": "Download or verification failed. Your version is unchanged.",
+    "正在保存并重启…": "Saving and restarting…",
+    "无法启动更新，请检查目录权限。": "Could not start the update. Check folder permissions.",
     "系统更新": "System updates",
     "自动检查更新": "Check for updates automatically",
     "每天向 GitHub 查询一次，不会自动下载。": "Checks GitHub daily. Downloads require your approval.",
@@ -487,6 +495,14 @@ const RhineI18n = (() => {
     "切换语言失败，请确认数据已保存。": "Cannot switch languages. Check that your data has been saved."
   };
   const ja = {
+    "一键更新": "今すぐ更新",
+    "重启并安装": "再起動してインストール",
+    "下载并校验中": "ダウンロード・検証中",
+    "更新包已验证，请确认重启。": "検証済みです。再起動してインストールできます。",
+    "等待计时结束或后台服务就绪。": "計測の終了またはサービスの準備を待っています。",
+    "下载或签名校验失败，原版本未更改。": "ダウンロードまたは署名検証に失敗しました。現在のバージョンを維持します。",
+    "正在保存并重启…": "保存して再起動中…",
+    "无法启动更新，请检查目录权限。": "更新を開始できません。フォルダーの権限を確認してください。",
     "系统更新": "システム更新",
     "自动检查更新": "更新を自動確認",
     "每天向 GitHub 查询一次，不会自动下载。": "1 日 1 回 GitHub に問い合わせます。自動ダウンロードは行いません。",

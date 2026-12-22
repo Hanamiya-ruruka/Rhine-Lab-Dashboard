@@ -17,11 +17,20 @@ public partial class RhineTerminal
     {
         if (updates == null)
             updates = new UpdateService(homeDir, typeof(RhineTerminal).Assembly.GetName().Version, FetchRelease);
-        if (method == "GET") return ApiResult.Ok(updates.Status());
+        if (method == "GET") {
+            // The settings module is initialized only after the archive has rendered.
+            if (trial != null) {
+                File.WriteAllText(Portable.Safe(trial,"ready"),"ok");
+                trial = null;
+            }
+            return ApiResult.Ok(updates.Status(Delivery(),received));
+        }
         if (method != "POST") return ApiResult.Fail(405, "POST");
         string action = Json().Deserialize<UpdateCommand>(body).action;
         switch (action)
         {
+            case "download": BeginDownload(); break;
+            case "install": ConfirmInstall(); break;
             case "check": case "auto": await updates.Check(action == "auto"); break;
             case "enable": case "disable": updates.Enable(action == "enable"); break;
             case "seen": updates.Seen(); break;
@@ -33,7 +42,7 @@ public partial class RhineTerminal
                 break;
             default: return ApiResult.Fail(400, "Invalid update action");
         }
-        return ApiResult.Ok(updates.Status());
+        return ApiResult.Ok(updates.Status(Delivery(),received));
     }
 
     internal static Task<string> FetchRelease(CancellationToken token)
@@ -107,6 +116,7 @@ public partial class RhineTerminal
             return new Version(v.Major, v.Minor, Math.Max(0, v.Build));
         }
         internal string Tag { get { return cache.tag; } }
+        internal bool Available { get { var v = Parse(Tag); return v != null && v > current; } }
         void Save() { WriteAtomic(path, Json().Serialize(cache)); }
         internal void Enable(bool value)
         {
@@ -115,10 +125,11 @@ public partial class RhineTerminal
             try { Save(); } catch { cache.enabled = old; throw; }
         }
         internal void Seen() { cache.seen = Tag; Save(); }
-        internal string Status()
+        internal string Status(string delivery = "source", int progress = 0)
         {
             Version latest = Parse(Tag);
             return Json().Serialize(new {
+                delivery = delivery, progress = progress,
                 current = current.ToString(), latest = latest == null ? null : latest.ToString(),
                 available = latest != null && latest > current, unseen = latest != null && latest > current && Tag != cache.seen,
                 enabled = cache.enabled, checkedAt = cache.checkedAt, error = error,

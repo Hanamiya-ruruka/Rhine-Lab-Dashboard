@@ -10,6 +10,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $output = [IO.Directory]::CreateDirectory($OutputDirectory).FullName
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('rhine-package-' + [guid]::NewGuid().ToString('N'))
 & "$PSScriptRoot\Build.ps1" -OutputDirectory $stage
+& "$PSScriptRoot\Build-Updater.ps1" -OutputDirectory $stage
 $exe = Join-Path $stage 'RhineTerminal.exe'
 $version = [Reflection.AssemblyName]::GetAssemblyName($exe).Version
 $release = 'v' + $version.ToString(3)
@@ -29,8 +30,9 @@ git -C $root checkout-index "--prefix=$prefix" -- @assets
 if ($LASTEXITCODE) { throw 'Cannot export package assets' }
 & "$root\tools\build-watcher.ps1" -Python $Python -OutputDirectory "$stage\services"
 
-$expected = $assets + @('RhineTerminal.exe','services/RhineWatcher.exe','Microsoft.Web.WebView2.Core.dll',
+$expected = $assets + @('RhineTerminal.exe','RhineUpdater.exe','portable.files','services/RhineWatcher.exe','Microsoft.Web.WebView2.Core.dll',
     'Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll')
+Set-Content -LiteralPath "$stage\portable.files" -Value $expected -Encoding ASCII
 $zip = "$stage.zip"
 [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
 $archive = [IO.Compression.ZipFile]::OpenRead($zip)
@@ -43,6 +45,9 @@ try {
     }
 } finally { $archive.Dispose() }
 $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+if (Test-Path -LiteralPath (Join-Path $output "$name.sig")) {
+    throw 'A signed build already exists here. Choose a fresh -OutputDirectory.'
+}
 Copy-Item -LiteralPath $zip -Destination (Join-Path $output $name) -Force
 Set-Content -LiteralPath (Join-Path $output "$name.sha256") -Value "$hash  $name" -Encoding ASCII
 Write-Host "$name ($($entries.Count) files) SHA256 $hash"

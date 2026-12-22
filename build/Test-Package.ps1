@@ -10,6 +10,23 @@ Expand-Archive -LiteralPath $file.FullName -DestinationPath $test
 $version = [Reflection.AssemblyName]::GetAssemblyName("$test\RhineTerminal.exe").Version.ToString(3)
 if ($file.Name -cne "Rhine-Lab-Dashboard-v$version-win-x64.zip") { throw 'Version mismatch' }
 $root = Split-Path -Parent $PSScriptRoot
+$inventory = Get-Content -LiteralPath "$test\portable.files"
+foreach ($required in 'RhineUpdater.exe','RhineTerminal.exe','services/RhineWatcher.exe','portable.files') {
+    if ($inventory -cnotcontains $required) { throw "Missing $required" }
+}
+$actual = @(Get-ChildItem $test -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($test.Length+1).Replace('\','/') })
+if (Compare-Object $inventory $actual -CaseSensitive) { throw 'Portable inventory mismatch' }
+if (Test-Path -LiteralPath "$($file.FullName).sig") {
+    $rsa = [Security.Cryptography.RSA]::Create()
+    try {
+        $rsa.FromXmlString([IO.File]::ReadAllText("$PSScriptRoot\release.pub"))
+        $signature = [IO.File]::ReadAllBytes("$($file.FullName).sig")
+        if (!$rsa.VerifyHash([Convert]::FromHexString($hash), $signature, 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1)) {
+            throw 'Invalid release signature'
+        }
+        Write-Host 'Verified release signature'
+    } finally { $rsa.Dispose() }
+}
 $web = @(git -C $root ls-files -- web)
 if ($LASTEXITCODE -or !$web) { throw 'Missing web inventory' }
 foreach ($asset in $web) {

@@ -1,4 +1,4 @@
-# Rhine Lab Dashboard V2.2
+# Rhine Lab Dashboard V2.3
 
 [简体中文](readme_CN.md) · **English** · [日本語](readme_JP.md)
 
@@ -21,10 +21,14 @@ The [Möbius strip](docs/media/rhine-terminal-cover.jpg), double helix, and arch
 
 The current aim is to ship these updates before the Lunar New Year.
 
-- **V2.3** improves background services and upgrades RhineWatcher.
+- **V2.3** adds portable ZIP builds, update reminders and in-app updates.
 - **V2.4** connects the three screens through shared game IDs, direct navigation, and unified game profiles.
 
 ## Quick start
+
+**Portable ZIP.** Download the `-win-x64.zip` asset from [Releases](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/releases). Extract it into its own writable folder and run `RhineTerminal.exe`. Watcher is included and runs without Python. Keep `portable.files` and `RhineUpdater.exe`. If Windows flags an unknown publisher, verify the source and SHA-256 before proceeding. Keep security protections enabled.
+
+**Updates.** In Settings → General → System updates, check manually or disable daily checks. Choose **Update now** to download in the background. The terminal checks the SHA-256 and release signature and waits for active tracking to finish. Confirm the restart to install. A failed save cancels installation. The updater attempts to restore the previous version if installation or startup fails. After an interruption, reopen the original executable and keep the recovery folder until startup succeeds. Source builds only check for updates.
 
 You'll need **Windows 10 or 11 (x64)** and the Microsoft Edge WebView2 Runtime. Manual check-ins, banner tracking, and expense logging work without Python, Node.js, or the .NET SDK.
 

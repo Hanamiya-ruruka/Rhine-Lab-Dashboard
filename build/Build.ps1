@@ -9,6 +9,7 @@ $srcDir = Join-Path $projectDir 'src'
 $libDir = Join-Path $buildDir 'lib'
 $exePath = Join-Path $OutputDirectory 'RhineTerminal.exe'
 $iconPath = Join-Path $projectDir 'web\app-win.ico'
+$publicKey = Join-Path $buildDir 'release.pub'
 $hashPath = Join-Path $buildDir 'build.txt'
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 
@@ -18,6 +19,7 @@ $sourceFiles = Get-ChildItem -Path $srcDir -Filter *.cs | Sort-Object Name
 if ($sourceFiles.Count -eq 0) { throw "src\ 下没有 .cs 文件" }
 
 $fingerprint = ''
+$fingerprint += (Get-FileHash -LiteralPath $publicKey).Hash
 foreach ($file in $sourceFiles) {
     $fingerprint += (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash + ';'
 }
@@ -37,8 +39,9 @@ if ((-not (Test-Path $exePath)) -or $fingerprint -ne $built) {
     }
 
     $arguments = @(
-        '/nologo', '/target:winexe', '/platform:x64', '/optimize+',
+        '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001',
         ('/out:' + $exePath),
+        ('/resource:' + $publicKey + ',release.pub'),
         ('/win32icon:' + $iconPath),
         '/reference:System.dll',
         '/reference:System.Core.dll',

@@ -73,6 +73,7 @@ public partial class RhineTerminal : Form
             }
             try
             {
+                if (RecoverPortable()) return;
                 using (var window = new RhineTerminal())
                 {
                     window.StartAssistantListener();
@@ -918,10 +919,12 @@ public partial class RhineTerminal : Form
                     await Task.WhenAny(closeReceipt.Task, deadline) == deadline || !await closeReceipt.Task))
                     throw new IOException(Ui("保存未确认"));
                 if (await SessionTakesOver()) return;
+                if (installing && !CanInstall()) throw new IOException(Ui("请等待当前操作完成"));
                 await StopWatcher();
                 if (await SessionTakesOver()) return;
                 if (pendingTarget != null) SaveWindowState();
                 CommitDirectoryChange();
+                if (installing) StartHelper(root,packageId,packageTag);
                 closeConfirmed = true;
                 BeginInvoke(new Action(Close));
             }
@@ -932,6 +935,7 @@ public partial class RhineTerminal : Form
             }
             if (!closeConfirmed)
             {
+                installing = false;
                 if (await SessionTakesOver()) return;
                 pendingSource = pendingTarget = null;
                 Enabled = true;

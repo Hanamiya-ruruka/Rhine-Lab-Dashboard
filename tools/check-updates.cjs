@@ -24,7 +24,11 @@ async function check(browser, lang) {
     if (url.pathname === '/api/updates') {
       const action = req.postDataJSON()?.action;
       if (action) actions.push(action);
-      if (action === 'auto') Object.assign(state, {latest:'2.4.0',available:true,unseen:true,checkedAt:Date.now(),next:86400000});
+      if (action === 'auto') Object.assign(state, {delivery:'idle',latest:'2.4.0',available:true,unseen:true,checkedAt:Date.now(),next:86400000});
+      if (action === 'download') Object.assign(state,{delivery:'downloading',progress:42});
+      if (!action && state.delivery === 'downloading') state.delivery = 'waiting';
+      else if (!action && state.delivery === 'waiting') state.delivery = 'ready';
+      if (action === 'install') state.delivery = 'source';
       if (action === 'seen') state.unseen = false;
       if (action === 'disable') state.enabled = false;
       if (action === 'check') state.error = 'limited';
@@ -56,11 +60,19 @@ async function check(browser, lang) {
   assert.equal(await page.locator('#general').evaluate(el => el.scrollWidth <= el.clientWidth),true);
   if (lang !== 'zh-CN') assert.doesNotMatch(await page.textContent('#updateSection'), /检查更新|当前版本|更新日志/);
   await page.click('#updateNotes');
+  await page.click('#updateInstall');
+  await page.waitForFunction(() => document.querySelector('#updateResult').textContent.includes('42%'));
+  await page.clock.fastForward(1000);
+  await page.waitForFunction(() => !document.querySelector('#updateResult').textContent.includes('42%'));
+  assert.ok(await page.isDisabled('#updateInstall'));
+  await page.clock.fastForward(3100);
+  await page.click('#updateInstall');
+  await page.waitForSelector('#updateInstall',{state:'hidden'});
   await page.click('#closeSettings');
   await page.reload();
   await page.waitForSelector('#settingsButton.has-update',{state:'attached'});
   await page.clock.fastForward(20000);
-  assert.deepEqual(actions,['auto','seen','disable','check','open']);
+  assert.deepEqual(actions,['auto','seen','disable','check','open','download','install']);
   assert.deepEqual(errors,[]);
   await page.close();
   console.log('PASS',lang,'tray, reminder, settings, manual retry, release notes, opt-out');

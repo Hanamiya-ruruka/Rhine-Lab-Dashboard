@@ -159,6 +159,7 @@ function setupUpdates(dialog) {
   const by = id => document.getElementById(id);
   const section = by('updateSection'), toggle = by('updateAuto'), check = by('updateCheck');
   const settings = by('settingsButton'), notes = by('updateNotes'), result = by('updateResult');
+  const install = by('updateInstall');
   const title = settings.title;
   let state, timer, busy = false, hidden = false, due = 0;
   function acknowledge() {
@@ -177,6 +178,7 @@ function setupUpdates(dialog) {
   document.addEventListener('visibilitychange', remind);
   dialog.addEventListener('close', remind);
   function display(data) {
+    const justReady = data.delivery === 'ready' && ['downloading','waiting'].includes(state?.delivery);
     state = data;
     due = Date.now() + data.next;
     section.hidden = false;
@@ -189,15 +191,23 @@ function setupUpdates(dialog) {
     by('updateTime').textContent = data.checkedAt ? uiText('上次成功检查') + ' ' +
       new Date(data.checkedAt).toLocaleString(RhineI18n.locale) : uiText('尚未检查更新');
     notes.hidden = !data.latest;
+    install.hidden = !data.available || !data.delivery || data.delivery === 'source';
+    install.textContent = uiText(['ready','waiting','installing'].includes(data.delivery) ? '重启并安装' : '一键更新');
     result.textContent = !data.latest ? '' : uiText(data.available ? '发现新版本' :
       data.latest === data.current ? '已是最新版本' : '当前版本高于公开版本');
+    const message = {ready:'更新包已验证，请确认重启。', waiting:'等待计时结束或后台服务就绪。',
+      failed:'下载或签名校验失败，原版本未更改。', installing:'正在保存并重启…'};
+    if (message[data.delivery]) result.textContent = uiText(message[data.delivery]);
+    if (data.delivery === 'downloading') result.textContent = uiText('下载并校验中') + (data.progress ? ' · ' + data.progress + '%' : '…');
+    if (justReady && !dialog.open) notify(uiText(message.ready));
   }
   async function run(action) {
     if (busy) return;
     busy = toggle.disabled = check.disabled = notes.disabled = true;
+    install.disabled = true;
     if (action === 'check') result.textContent = uiText('正在检查更新…');
     try {
-      const data = await api('updates', action ? {action} : undefined);
+      const data = await api('updates', action && action !== 'poll' ? {action} : undefined);
       if (!data.current) return;
       display(data);
       if (action === 'check' && data.error)
@@ -206,17 +216,21 @@ function setupUpdates(dialog) {
       if (!action || action === 'auto') remind();
     } catch {
       if (state) toggle.checked = state.enabled;
-      if (action && action !== 'auto') result.textContent = uiText(action === 'open' ? '无法打开更新日志。' :
+      if (action && action !== 'auto' && action !== 'poll') result.textContent = uiText(['download','install'].includes(action) ?
+        '无法启动更新，请检查目录权限。' : action === 'open' ? '无法打开更新日志。' :
         action === 'check' ? '无法检查更新，请稍后重试。' : '无法保存更新设置。');
     } finally {
       busy = toggle.disabled = check.disabled = notes.disabled = false;
+      install.disabled = ['waiting','downloading','installing'].includes(state?.delivery);
       clearTimeout(timer);
-      if (state?.enabled) timer = setTimeout(() => run('auto'), Math.max(15000, due - Date.now()));
+      if (install.disabled) timer = setTimeout(() => run('poll'), state.delivery === 'waiting' ? 3000 : 900);
+      else if (state?.enabled) timer = setTimeout(() => run('auto'), Math.max(15000, due - Date.now()));
     }
   }
   toggle.onchange = () => run(toggle.checked ? 'enable' : 'disable');
   check.onclick = () => run('check');
   notes.onclick = () => run('open');
+  install.onclick = () => run(state.delivery === 'ready' ? 'install' : 'download');
   run();
 }
 

@@ -71,7 +71,8 @@ let assistantAllowed = false;
 let assistantLoopStarted = false;
 async function api(endpoint, body, revision = saveRevision){
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ['browse','storage','terminal'].includes(endpoint) ? 600000 : 10000);
+  const timer = setTimeout(() => controller.abort(), ['browse','storage','terminal'].includes(endpoint) ||
+    (endpoint === 'updates' && body?.action === 'install') ? 600000 : 10000);
   try {
     const response = await fetch(`api/${endpoint}`, {
       method: body === undefined ? "GET" : "POST",
