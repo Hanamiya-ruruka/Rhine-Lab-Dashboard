@@ -1,5 +1,17 @@
 # Rhine Terminal 变更记录
 
+## v2.3.1 · 2026-12-22
+
+### 简体中文
+
+- **便携版关闭开发者工具**　便携发布版默认禁用 WebView2 开发者工具（`F12` / `Ctrl+Shift+I`），源码运行环境继续保留以便调试与 DIY。
+- **接口响应异常处理**　修复 `HandleApiAsync` 构造响应抛出异常时未写回 500 JSON 错误响应且未记录 `requests.log` 的问题，并保证请求 `deferral` 始终正常完成。
+
+### English
+
+- **DevTools disabled in portable releases.** Portable builds keep WebView2 DevTools disabled by default, while source checkouts retain DevTools for debugging and customization.
+- **API response error handling.** Fixed `HandleApiAsync` so response-building errors are logged to `requests.log`, return a 500 JSON error response when possible, and always complete the request deferral.
+
 ## v2.3.0 · 2026-12-22
 
 ### 简体中文

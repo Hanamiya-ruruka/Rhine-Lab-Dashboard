@@ -21,8 +21,8 @@ using Microsoft.Web.WebView2.WinForms;
 // 版本基线：v1.0（2026-11-23 确立）。以后改动以 git tag v1.0 为基线递增。
 // 注意：RhineTerminal.Assistant.cs 里的 AssistantVersion（协议版本，当前 "3.0"）是接口契约，不要跟这里一起改。
 [assembly: System.Reflection.AssemblyTitle("Personal G Rhine Terminal")]
-[assembly: System.Reflection.AssemblyVersion("2.3.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.3.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.3.1.0")]
 
 public partial class RhineTerminal : Form
 {
@@ -271,7 +271,7 @@ public partial class RhineTerminal : Form
             CoreWebView2 core = view.CoreWebView2;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
-            core.Settings.AreDevToolsEnabled = true;
+            core.Settings.AreDevToolsEnabled = !Portable.Eligible(root);
             // 不用 SetVirtualHostNameToFolderMapping：映射会先一步吃掉请求，WebResourceRequested 不触发。
             // 静态文件与接口统一由事件处理器应答。
             core.AddWebResourceRequestedFilter("https://" + VirtualHost + "/*", CoreWebView2WebResourceContext.All);
@@ -442,14 +442,21 @@ public partial class RhineTerminal : Form
         }
         try
         {
-            Trace("RES " + result.Status);
-            args.Response = BuildResponse(result.Status, result.Body);
+            try
+            {
+                Trace("RES " + result.Status);
+                args.Response = BuildResponse(result.Status, result.Body);
+            }
+            catch (Exception error)
+            {
+                Trace("RES-ERR " + error.GetType().Name + ": " + error.Message);
+                try { args.Response = BuildResponse(500, ApiResult.Fail(500, error.Message).Body); } catch { }
+            }
         }
-        catch (Exception error)
+        finally
         {
-            result = ApiResult.Fail(500, error.Message);
+            deferral.Complete();
         }
-        deferral.Complete();
     }
 
     static string ReadBody(CoreWebView2WebResourceRequest request)
