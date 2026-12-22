@@ -21,8 +21,8 @@ using Microsoft.Web.WebView2.WinForms;
 // 版本基线：v1.0（2026-11-23 确立）。以后改动以 git tag v1.0 为基线递增。
 // 注意：RhineTerminal.Assistant.cs 里的 AssistantVersion（协议版本，当前 "3.0"）是接口契约，不要跟这里一起改。
 [assembly: System.Reflection.AssemblyTitle("Personal G Rhine Terminal")]
-[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.3.0.0")]
 
 public partial class RhineTerminal : Form
 {

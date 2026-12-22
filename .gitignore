@@ -4,6 +4,7 @@
 /compile.log
 /buildcompile.log
 /build/finish/
+/build/releases/
 /build/watcher-deps/
 /build/watcher-cache/
 /build/build.txt
