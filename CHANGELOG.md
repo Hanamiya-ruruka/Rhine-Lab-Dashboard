@@ -1,6 +1,6 @@
 # Rhine Terminal 变更记录
 
-## v2.3.0 · 未发布 / Unreleased
+## v2.3.0 · 2026-12-22
 
 ### 简体中文
 
