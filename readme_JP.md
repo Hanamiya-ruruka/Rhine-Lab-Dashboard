@@ -12,37 +12,44 @@
 
 デイリー画面の[メビウスの帯（4K 画像）](docs/media/rhine-terminal-cover.jpg)、支出帳の二重らせん、プレイ時間のカードは、同じ 240 枚のガラスパネルでできています。**中央を 1 秒間長押し**すると、デイリーと支出帳が切り替わります。プレイ時間を見るには、**右上の時計を 1.8 秒間長押し**してください。途中で `ACCESS DENIED` と表示されても、そのまま押し続けます。
 
-[使い始める](#使い始める) · [自動起動](#自動起動とバックグラウンド動作) · [画面の使い方](#3つの画面) · [自動計測](#プレイ時間の自動計測とデイリーの自動記録) · [Steam](#プレイ時間の集計方法) · [バックアップ](#バックアップと移行) · [外部連携](#ローカルアシスタントとの連携) · [カスタマイズ](#カスタマイズ) · [よくある質問](#よくある質問) · [開発](#開発とビルド) · [変更履歴](CHANGELOG.md)
+[使い始める](#使い始める) · [V2.2 からの移行](#v22-からの移行) · [更新と復元](#更新と復元) · [自動起動](#自動起動とバックグラウンド動作) · [画面の使い方](#3つの画面) · [自動計測](#プレイ時間の自動計測とデイリーの自動記録) · [Steam](#プレイ時間の集計方法) · [バックアップ](#バックアップと移行) · [外部連携](#ローカルアシスタントとの連携) · [カスタマイズ](#カスタマイズ) · [よくある質問](#よくある質問) · [開発](#開発とビルド) · [変更履歴](CHANGELOG.md)
 
 > [!IMPORTANT]
 > 画面レイアウトは **3440 × 1440、Windows の拡大率 125%** に合わせて調整しています。ほかの解像度や拡大率では、レイアウトの調整が必要になる場合があります。1080p や 1440p への対応にご協力いただける方は、ぜひプルリクエストをお寄せください。
 
-### 今後の予定
-
-春節までに、以下の更新を予定しています。
-
-- **V2.3**　ポータブル ZIP 版、更新通知、アプリ内更新
-- **V2.4**　ゲーム ID の共通化、画面間の直接移動、ゲーム情報の統合による 3 画面の連携
+**V2.4 の予定**　ゲーム ID を共通化し、デイリー、支出、プレイ時間をまとめたゲーム情報から各画面に移動できるようにする予定です。
 
 ## 使い始める
 
-**ポータブル版**　[Releases](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/releases) から末尾が `-win-x64.zip` のファイルをダウンロードし、書き込み可能な専用フォルダーにすべて展開して `RhineTerminal.exe` を起動します。タイマーは同梱されており、Python は不要です。`portable.files` と `RhineUpdater.exe` は残してください。Windows で警告が出た場合は保護機能を無効にせず、配布元と SHA-256 を確認してください。
+**Windows 10 / 11（x64）** と Microsoft Edge WebView2 ランタイムが必要です。ポータブル版には RhineWatcher、ローカルアシスタント用のスキル、3 言語のガイドが付属します。Python、Node.js、.NET SDK は不要です。
 
-**更新**　「設定 → 一般 → システム更新」で手動確認と自動確認の切り替えができます。「今すぐ更新」を押すと、バックグラウンドでダウンロードして SHA-256 と署名を検証します。計測終了後に再起動を確認してください。保存に失敗すると更新を中止します。インストールや起動に失敗した場合は旧版の復元を試みます。途中で中断した場合は復元用フォルダーを残し、元の場所から再起動してください。ソース版では更新の確認のみ可能です。
+### ポータブル版の導入
 
-**Windows 10 / 11（x64）** と Microsoft Edge WebView2 ランタイムが必要です。デイリーの手動記録、ガチャ管理、支出の記録には、Python、Node.js、.NET SDK のインストールは不要です。
+1. [GitHub Releases](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/releases) を開き、**Assets** から `Rhine-Lab-Dashboard-v2.3.0-win-x64.zip` を選びます。バージョン番号はリリースごとに変わります。`Source code (zip)` と **Code → Download ZIP** はソースコード用です。
+2. `D:\Apps\Rhine` など、書き込み可能な専用フォルダーにすべて展開します。3 つの DLL、`web`、`services`、`RhineUpdater.exe`、`portable.files` は本体と同じ場所に残してください。
+3. `RhineTerminal.exe` を起動します。WebView2 ランタイムが見つからない場合は、[Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/) からインストールして再度起動してください。
 
-**ソースコードから起動する場合**　[リポジトリ](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard)をクローンするか、**Code → Download ZIP** からダウンロードして展開します。`build`、`src`、`web` が並ぶフォルダーで PowerShell を開き、次のコマンドを実行します。
+SmartScreen の警告が出た場合は、配布元とファイル名を確認します。ダウンロード先で PowerShell を開き、次のコマンドで求めたハッシュ値を同じバージョンの `.zip.sha256` と照合し、一致しない場合は実行しないでください。ファイルが隔離された場合は保護機能を有効にしたまま、検出内容を確認してください。
+
+```powershell
+Get-FileHash .\Rhine-Lab-Dashboard-v2.3.0-win-x64.zip -Algorithm SHA256
+```
+
+### V2.2 からの移行
+
+V2.2 からの初回の移行は手動で行います。プレイ時間の計測が終わったら、旧版の「設定 → データ管理」でバックアップを作成し、保存先を控えます。「自動起動」がオンの場合は旧版でオフにしてから、トレイメニューの「完全に終了」を選びます。
+
+ソースコードのフォルダーはそのまま残し、別のフォルダーにポータブル版を展開します。同じ Windows アカウントで新版を起動し、デイリー、支出帳、プレイ時間、保存先を確認してから、自動起動を再設定してください。別の PC に移す場合は[バックアップと移行](#バックアップと移行)をご覧ください。
+
+### ソースから起動
+
+[リポジトリ](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard)をクローンするか、ソースコードの ZIP をダウンロードして展開します。`build`、`src`、`web` が並ぶフォルダーで PowerShell を開き、次のコマンドを実行します。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build\Start.ps1
 ```
 
-Windows に付属する 64 ビット版 .NET Framework のコンパイラで `RhineTerminal.exe` がビルドされ、そのまま起動します。次回からは EXE をダブルクリックして起動できます。ソースコードを更新したときは、システムトレイから端末を完全に終了し、もう一度スクリプトを実行してください。
-
-**ビルド済みのパッケージを使う場合**　`RhineTerminal.exe` と同じ場所に、3 つの DLL、`web\`、同梱されていれば `services\` も残したまま、EXE を実行します。EXE だけを移動すると、画面や音声のファイルを読み込めません。
-
-リポジトリには、[ゲームの自動計測](tools/auto-daily/auto_daily.py)、[Steam のプレイ時間の読み込み](tools/auto-daily/steam_playtime.py)、[ローカルアシスタントとの連携](tools/bionic/daily-helper/scripts/daily-helper.ps1)に使うスクリプトが含まれています。自動計測と AI による操作は個別に有効にできます。
+Windows 付属の .NET Framework コンパイラでビルドします。ソースの更新後はトレイから完全に終了し、もう一度スクリプトを実行してください。ソース版では更新の確認のみ可能です。ポータブル版の更新時には配布ファイルが置き換わるため、画面や音声の変更はソース側に保存してください。
 
 ### 初回の設定
 
@@ -126,7 +133,7 @@ RhineWatcher はゲームのプロセスが動作していた時間をもとに�
 
 作者の PC では、HoYoverse の一部のゲームや『蓝色星原』の日本版で、アンチチートの起動後に実行ファイルのパスを取得できなくなることがありました。記録が残らない場合は、次の順に確認してください。
 
-1. **インストール先**　ゲーム本体のフォルダーを確認します。フォルダーで判別する場合は **プロセス名** を空欄にし、[監視対象のフォルダー](tools/auto-daily/README.md#本机监视目录)を実際のパスに合わせます。常駐するランチャーや更新プログラムは除外します。
+1. **インストール先**　ゲーム本体のフォルダーを確認します。フォルダーで判別する場合は **プロセス名** を空欄にし、[監視対象のフォルダー](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/README.md#本机监视目录)を実際のパスに合わせます。常駐するランチャーや更新プログラムは除外します。
 2. **実行ファイル名**　パスを取得できない場合、Watcher は許可リストのプロセス名と完全に一致するかを調べます。ほかのゲームと重複しない名前であれば、**ゲーム管理** に正確な `.exe` ファイル名を入力し、タイマーを再起動してください。手動で名前を指定すると、そのゲームのフォルダーによる判定は無効になります。
 3. **同じプロセスかどうかの判定**　一度検出したプロセスは、パスが一時的に取得できなくなっても、プロセス ID、作成時刻、名前を照合して計測を続けられます。プロセス自体が見えない場合や作成時刻が取得できない場合は、正確な追跡ができません。
 
@@ -163,9 +170,26 @@ RhineWatcher はゲームのプロセスが動作していた時間をもとに�
 
 スクリプト版、EXE 版ともに次回の集計時に設定を読み込みます。約 1 分待ってから **プレイ時間を同期** をクリックしてください。保存データを移動しても、この設定ファイルは同じ Windows ユーザーフォルダーに残ります。このファイルやアカウント情報を含む `playtime.json` は共有しないでください。
 
-Steam のゲームの分類を変えるには、[steam_playtime.py](tools/auto-daily/steam_playtime.py) の `STEAM_EXCLUDE_IDS` と `STEAM_LIVE_IDS` を編集します。運営型ゲームではローカルの計測記録が優先されます。
+Steam のゲームの分類を変えるには、[steam_playtime.py](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/steam_playtime.py) の `STEAM_EXCLUDE_IDS` と `STEAM_LIVE_IDS` を編集します。運営型ゲームではローカルの計測記録が優先されます。
 
 </details>
+
+## 更新と復元
+
+「設定 → 一般 → システム更新」で現在のバージョン、最新バージョン、前回の確認成功日時を確認できます。初期設定では 1 日 1 回、GitHub の安定版を確認します。「更新を自動確認」をオフにしても「更新を確認」は使えます。オフライン時の自動確認では通知を出さず、手動確認では結果を表示します。
+
+1. 新しいバージョンがあると、設定ボタンにオレンジ色の点が付きます。通知は各バージョンにつき 1 回です。「更新履歴」で変更内容を確認できます。
+2. **今すぐ更新** を押すと、バックグラウンドでダウンロードし、ZIP の SHA-256 と署名を検証します。その間も端末を使えます。
+3. 計測が終わったら **再起動してインストール** を選び、確認します。端末がデータを保存し、タイマーを管理している場合は Watcher がもう一度計測状況を確認します。計測中のゲームがなければ、更新プログラムがファイルを置き換え、新版を起動します。
+
+| 状況 | 対処方法 |
+| --- | --- |
+| 計測終了またはサービスの準備を待っている | 「設定 → バックグラウンド」で状態を確認し、計測中のゲームを終了して次の確認まで待ちます。 |
+| ダウンロードまたは検証に失敗した | 現在のバージョンを引き続き使用できます。配布ページに ZIP、`.zip.sha256`、`.zip.sig` がそろっているか確認し、時間をおいて再試行してください。 |
+| 保存できない | インストールは中止され、画面は開いたままになります。保存先への書き込み権限を確認してください。 |
+| インストールや起動に失敗した | 旧版の復元を試みます。中断した場合は応答しない端末を終了し、元のフォルダーから再起動してください。復元が終わるまで `.rhine-pending` と `.rhine-*` フォルダーを残してください。 |
+
+更新時にバックアップするのはアプリのファイルです。個人のデータも別に保管するには、[バックアップと移行](#バックアップと移行)をご覧ください。
 
 ## バックアップと移行
 
@@ -220,9 +244,9 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper 
 | 変更する項目 | 設定場所 | 反映のタイミング |
 | --- | --- | --- |
 | プロセス名、計測ルール、完了までの秒数 | 設定 → ゲーム管理 | 保存してタイマーを再起動 |
-| ゲームのフォルダーと除外対象 | [auto_daily.py](tools/auto-daily/auto_daily.py) の `RULES` と `EXTRA_PREFIXES` | スクリプトを再起動。EXE 版は再ビルド |
+| ゲームのフォルダーと除外対象 | [auto_daily.py](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/auto_daily.py) の `RULES` と `EXTRA_PREFIXES` | スクリプトを再起動。EXE 版は再ビルド |
 | Steam アカウント | `configured_accounts` が読み込む [steam-accounts.json](#プレイ時間の集計方法) | 次回の集計時 |
-| Steam のゲームの分類 | [steam_playtime.py](tools/auto-daily/steam_playtime.py) の `STEAM_EXCLUDE_IDS` と `STEAM_LIVE_IDS` | スクリプトを再起動。EXE 版は再ビルド |
+| Steam のゲームの分類 | [steam_playtime.py](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/steam_playtime.py) の `STEAM_EXCLUDE_IDS` と `STEAM_LIVE_IDS` | スクリプトを再起動。EXE 版は再ビルド |
 | アシスタントに公開するゲーム情報 | [app.js](web/app.js) の `assistantGameSnapshot` | 端末を完全に終了して再起動 |
 | ガチャの残り日数を示す外周の目盛り | [rhine-orbit.js](web/rhine-orbit.js) の `VERSION_CYCLE_DAYS`（初期値は 28） | 端末を完全に終了して再起動 |
 | ボイスの再生順と遅延 | [voices.json](web/audio/voices.json) の `voices` と `actions`。遅延の単位は秒 | 音声ファイル名を確認し、端末を完全に終了して再起動 |
@@ -232,9 +256,9 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper 
 
 ゲーム本体の実行ファイル名がほかと重複しない場合は、タスク マネージャーの **詳細** で名前を確認し、**設定 → ゲーム管理 → プロセス名** に `DemoClient.exe` のようにファイル名だけを入力します。複数のゲームに同じプロセス名は登録できません。
 
-自分の PC 固有のパスと除外対象は [watcher-paths.json](tools/auto-daily/README.md#本机监视目录) に保存できます。スクリプト版でも EXE 版でも、Watcher の再起動時に読み込まれます。コードを共有するときは、ソース内のパスをサンプルのままにしてください。
+自分の PC 固有のパスと除外対象は [watcher-paths.json](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/README.md#本机监视目录) に保存できます。スクリプト版でも EXE 版でも、Watcher の再起動時に読み込まれます。コードを共有するときは、ソース内のパスをサンプルのままにしてください。
 
-2 つのゲームがどちらも `Game.exe` を使う場合は、インストール先で区別します。たとえば「Demo Game」の本体と、ゲーム終了後も常駐する更新プログラムがどちらも `D:\Games\Demo\Client` にあるとします。標準ルールに加える場合は、[auto_daily.py](tools/auto-daily/auto_daily.py) の `RULES` 辞書の末尾に、既存の項目を残したまま次の項目を追加します。
+2 つのゲームがどちらも `Game.exe` を使う場合は、インストール先で区別します。たとえば「Demo Game」の本体と、ゲーム終了後も常駐する更新プログラムがどちらも `D:\Games\Demo\Client` にあるとします。標準ルールに加える場合は、[auto_daily.py](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/auto_daily.py) の `RULES` 辞書の末尾に、既存の項目を残したまま次の項目を追加します。
 
 ```python
     "Demo Game": (
@@ -276,7 +300,7 @@ $result.games | Where-Object { -not $_.daily } | Select-Object name, weekly, car
 アシスタントのコマンドを追加する場合は、リクエストの流れに沿って次の箇所を変更します。
 
 1. [daily-helper.ps1](tools/bionic/daily-helper/scripts/daily-helper.ps1) の `ValidateSet` とリクエスト引数を拡張します。このスクリプトはローカルの接続ファイルを読み込み、`POST /api/assistant/command` でリクエストを送信します。
-2. [RhineTerminal.Assistant.cs](src/RhineTerminal.Assistant.cs) の `SubmitAssistantCommandAsync` で、コマンド、引数、権限、リクエストの重複を検証します。Watcher の権限は独立させたままにします。
+2. [RhineTerminal.Assistant.cs](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/src/RhineTerminal.Assistant.cs) の `SubmitAssistantCommandAsync` で、コマンド、引数、権限、リクエストの重複を検証します。Watcher の権限は独立させたままにします。
 3. [app.js](web/app.js) の `executeAssistantCommand` で許可するコマンドの一覧と処理を更新します。書き込みを伴う場合は、保存を確認してから成功を返します。
 4. [スキルの説明](tools/bionic/daily-helper/SKILL.md)とテストを更新します。C# を変更した場合は、端末を完全に終了して `build\Start.ps1` を再実行します。
 
@@ -296,14 +320,16 @@ $result.games | Where-Object { -not $_.daily } | Select-Object name, weekly, car
 
 ## 開発とビルド
 
+[更新プログラム](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/updater/Program.cs) · [ポータブル版のビルド](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/build/Package.ps1) · [リリース署名の手順（中国語）](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/build/RELEASE.md)
+
 デスクトップ側は WinForms と WebView2、画面側は HTML、CSS、JavaScript で構成されています。描画には WebGL2、音声には Web Audio を使っています。
 
 | フォルダー | 主な内容 |
 | --- | --- |
-| [src](src/) | ウィンドウ、トレイ、設定、保存データの移行、ローカル API |
+| [src](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/tree/ea792da728b7d02c463464050d9eddc77de8b12c/src/) | ウィンドウ、トレイ、設定、保存データの移行、ローカル API |
 | [web](web/) | [3D 描画](web/rhine-motif.js) · [画面操作](web/rhine-pages.js) · [音声制御](web/rhine-audio.js) |
-| [build](build/) | [ビルドと起動](build/Start.ps1) · [WebView2 の依存ファイル](build/lib/) |
-| [tools](tools/) | [タイマーのソース](tools/auto-daily/auto_daily.py) · [単独起動と診断の手順（中国語）](tools/auto-daily/README.md) · [回帰テスト](tools/check-daily.cjs) |
+| [build](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/tree/ea792da728b7d02c463464050d9eddc77de8b12c/build/) | [ビルドと起動](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/build/Start.ps1) · [WebView2 の依存ファイル](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/tree/ea792da728b7d02c463464050d9eddc77de8b12c/build/lib/) |
+| [tools](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/tree/ea792da728b7d02c463464050d9eddc77de8b12c/tools/) | [タイマーのソース](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/auto_daily.py) · [単独起動と診断の手順（中国語）](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/README.md) · [回帰テスト](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/check-daily.cjs) |
 
 <details>
 <summary>Watcher の EXE 化と回帰テスト</summary>
@@ -314,11 +340,13 @@ Python 環境に PyInstaller をインストールし、次のコマンドを実
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-watcher.ps1
 ```
 
-Watcher のセルフテストには Python が必要です。フロントエンドのテストには、さらに Node.js、Node.js から読み込める Playwright、Microsoft Edge が必要です。テスト用データは普段の保存データとは別に用意されます。
+次のコマンドはソースのルートで実行します。Watcher のテストには Python 3.11 以降、更新機能のテストには PowerShell 7.4 以降（`pwsh`）が必要です。フロントエンドのテストには、さらに Node.js、Node.js から読み込める Playwright、Microsoft Edge が必要です。テスト用データは普段の保存データとは別に用意されます。
 
 ```powershell
 py -3 -B .\tools\auto-daily\auto_daily.py --selftest
-foreach ($suite in 'boot','daily','ledger','access','timed','audio','resilience') {
+pwsh -File .\tools\check-updates.ps1
+pwsh -File .\tools\check-installer.ps1
+foreach ($suite in 'boot','daily','ledger','access','timed','audio','resilience','updates') {
     node ".\tools\check-$suite.cjs"
     if ($LASTEXITCODE -ne 0) { throw "$suite failed" }
 }

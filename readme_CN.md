@@ -7,12 +7,9 @@
 > [!IMPORTANT]
 > 目前仅针对 **3440 × 1440、125% 系统缩放** 做了界面适配。使用其他分辨率或缩放比例时，请自行调整界面布局。
 
-Ps.本人精力有限，无法适配所有配置情况，欢迎社区 PR 适配 1080p/2K。
+欢迎提交适配 1080p 和 1440p 的 PR。
 
-**更新计划（春节前）**
-
-- v2.3　ZIP 便携版、更新提醒与一键更新
-- v2.4　三页面数据联动（统一游戏 ID、跨页面跳转、综合游戏档案）
+**下一步 · V2.4**　计划用统一的游戏 ID 串联日常、账本和时长，支持跨页跳转和综合游戏档案。
 
 今天还有哪款游戏没打卡？这个池子离保底还差几抽？上个月花了多少钱？
 
@@ -22,29 +19,41 @@ Ps.本人精力有限，无法适配所有配置情况，欢迎社区 PR 适配 
 
 日常页的[莫比乌斯环（4K 封面）](docs/media/rhine-terminal-cover.jpg)、账本的双螺旋和时长档案共用 240 片玻璃。**长按环心 1 秒**，日常和账本互换。**按住右上角的时钟 1.8 秒**，看到 `ACCESS DENIED` 也别松手。
 
-[快速开始](#快速开始) · [三个页面](#三个页面) · [开机自启](#开机自启会启动什么) · [自动打卡](#自动计时与打卡) · [Steam 时长](#时长数据从哪里来) · [存档与升级](#存档与升级) · [接入本地助手](#接入本地助手) · [DIY](#自己改哪里) · [变更记录](CHANGELOG.md)
+[快速开始](#快速开始) · [从 V2.2 迁移](#从-v22-迁移) · [更新与恢复](#更新与恢复) · [三个页面](#三个页面) · [开机自启](#开机自启会启动什么) · [自动打卡](#自动计时与打卡) · [Steam 时长](#时长数据从哪里来) · [存档与升级](#存档与升级) · [接入本地助手](#接入本地助手) · [DIY](#自己改哪里) · [变更记录](CHANGELOG.md)
 
 ## 快速开始
 
-**便携版**　在 [Releases](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/releases) 下载以 `-win-x64.zip` 结尾的发行包，完整解压到有写入权限的独立文件夹，双击 `RhineTerminal.exe`。已包含计时器，无需安装 Python。保留 `portable.files` 和 `RhineUpdater.exe`。若 Windows 提示来源未知，请先确认下载来源和 SHA-256，不要关闭安全防护。
+适用于 **Windows 10 / 11 x64**，需要 Microsoft Edge WebView2 Runtime。便携版内含 RhineWatcher、助手 Skill 和三语手册，无需安装 Python、Node.js 或 .NET SDK。
 
-**更新**　在「设置 → 常规 → 系统更新」检查新版或关闭每日检查。点击「一键更新」后可继续使用。终端会验证下载包的 SHA-256 和发布签名，等计时结束后再让你确认重启。保存失败会取消安装。安装或启动失败时会尝试恢复旧版；若安装中断，重新打开原目录中的终端，保留恢复目录直到成功启动。源码版只检查更新。
+### 安装便携版
 
-> **刷新时间按日本标准时间 JST（UTC+9）显示。** 日常每天 **05:00 JST** 刷新，周常在每周一同一时间刷新。换算到北京时间是 **04:00**。右上角的时钟跟随电脑本地时间，切换系统时区不会改变换日规则。
+1. 打开 [GitHub Releases](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/releases)，在目标版本的 **Assets** 中下载 `Rhine-Lab-Dashboard-v2.3.0-win-x64.zip`。以后版本的文件名只有版本号不同。`Source code (zip)` 和 **Code → Download ZIP** 提供源码。
+2. 将 ZIP 完整解压到独立、可写的目录，例如 `D:\Apps\Rhine`。保留三个 DLL、`web`、`services`、`RhineUpdater.exe` 和 `portable.files`，不要只复制主程序。
+3. 双击 `RhineTerminal.exe`。如果提示缺少 WebView2 Runtime，请从 [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/) 安装后再打开。
 
-**仓库已同捆后台脚本**，包括[游戏进程计时与自动打卡](tools/auto-daily/auto_daily.py)、[Steam 时长读取](tools/auto-daily/steam_playtime.py)和[本地助手调用脚本](tools/bionic/daily-helper/scripts/daily-helper.ps1)。下载完整仓库即可获得这些脚本。后台计时和外部 AI 操作有独立开关，按需开启。
+遇到 SmartScreen 提示时，先核对仓库和文件名。在下载目录打开 PowerShell，运行下方命令，将结果与同一版本的 `.zip.sha256` 中的校验值比对。校验值不一致时不要运行。若安全软件隔离了文件，请先查看检测详情，保留安全防护。
 
-适用于 **Windows 10 / 11 x64**，需要 Microsoft Edge WebView2 Runtime。手动打卡、管理卡池和记账都可以独立使用，无需安装 Python、Node.js 或 .NET SDK。
+```powershell
+Get-FileHash .\Rhine-Lab-Dashboard-v2.3.0-win-x64.zip -Algorithm SHA256
+```
 
-**使用源码**　在 [仓库首页](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard) 选择 **Code → Download ZIP** 下载并解压，或用 Git 克隆。在包含 `build`、`src`、`web` 的项目根目录打开 PowerShell，运行以下命令。
+### 从 V2.2 迁移
+
+V2.2 需要手动升级一次。等游戏计时结束，在旧版「设置 → 数据管理」备份存档并记下存档目录。如果启用了「开机自启动」，先在旧版关闭，再从托盘选择「完全退出」。
+
+把便携包解压到新目录，保留原来的源码目录。使用同一 Windows 账户启动新版后，核对日常、账本、时长和存档路径，确认无误再开启自启。需要换电脑时请参考[存档与升级](#存档与升级)。
+
+### 从源码运行
+
+克隆[仓库](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard)，或下载源码 ZIP 并解压。在包含 `build`、`src`、`web` 的根目录打开 PowerShell，运行以下命令。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build\Start.ps1
 ```
 
-脚本调用 Windows 的 .NET Framework 64 位编译器，生成并启动 `RhineTerminal.exe`。以后可以直接双击它。更新源码后，先从托盘选择「完全退出」，再运行一次脚本。
+脚本调用系统自带的 .NET Framework 编译器。更新源码后，先从托盘完全退出，再运行脚本。源码版只检查更新。自行修改界面或音频时请保留源码副本，便携版升级会替换发行文件。
 
-**使用已编译的整包**　保留主程序旁的三个 DLL、`web\` 和随包提供的 `services\` 目录，直接运行 `RhineTerminal.exe`。单独复制 EXE 会缺少界面和音频资源。
+> 日常每天 **05:00 JST** 刷新，周常在每周一同一时间刷新，对应北京时间 **04:00**。右上角时钟跟随电脑本地时间，切换系统时区不会改变换日规则。
 
 ### 第一次打开
 
@@ -125,7 +134,7 @@ Watcher 内置了绝区零、鸣潮、异象回声、蓝色星原、棕色尘埃
 
 作者在本机测试米哈游旗下多款游戏和蓝色星原日服时，遇到过反作弊开启后无法读取游戏进程路径的情况。遇到漏计时，可以按 **路径匹配 → 进程名兜底 → 进程身份追踪** 的方式排查。
 
-1. **路径匹配**　先核对游戏本体的安装目录。使用目录规则时，请将「游戏进程名」留空，按[本机监视目录](tools/auto-daily/README.md#本机监视目录)配置实际路径，并排除常驻启动器和更新器。
+1. **路径匹配**　先核对游戏本体的安装目录。使用目录规则时，请将「游戏进程名」留空，按[本机监视目录](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/README.md#本机监视目录)配置实际路径，并排除常驻启动器和更新器。
 2. **进程名兜底**　路径不可读时，Watcher 会尝试匹配白名单中的完整进程名。如果游戏尚未适配且本体文件名唯一，可以在「设置 → 游戏管理」填写准确的 `.exe` 文件名并重启计时器。手填名称会替代该游戏的目录规则。
 3. **进程身份追踪**　游戏已被识别后，即使路径暂时不可读，Watcher 仍可通过进程 ID、创建时间和进程名确认是同一进程，继续计时。如果进程完全不可见，或无法读取创建时间，Watcher 就无法可靠追踪。
 
@@ -162,9 +171,26 @@ Watcher 内置了绝区零、鸣潮、异象回声、蓝色星原、棕色尘埃
 
 源码和打包版都会在下次生成快照时读取此文件，无需重新打包。等约一分钟，再点「同步时长」。配置跟随当前 Windows 用户，迁移存档目录后仍用这个位置。对外分享时请排除这个文件和含账号信息的 `playtime.json`。
 
-要调整游戏分类，可修改 [steam_playtime.py](tools/auto-daily/steam_playtime.py#L11) 的 `STEAM_EXCLUDE_IDS` 和 `STEAM_LIVE_IDS`。后者用于划分 Steam 游戏分类，持续运营栏优先显示本地计时数据。
+要调整游戏分类，可修改 [steam_playtime.py](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/steam_playtime.py#L11) 的 `STEAM_EXCLUDE_IDS` 和 `STEAM_LIVE_IDS`。后者用于划分 Steam 游戏分类，持续运营栏优先显示本地计时数据。
 
 </details>
+
+## 更新与恢复
+
+打开 **设置 → 常规 → 系统更新**，查看当前版本、最新版本和上次成功检查时间。默认每天向 GitHub 查询一次稳定版。你可以关闭「自动检查更新」，仍可随时点击「检查更新」。离线时自动检查会静默跳过，手动检查会显示结果。
+
+1. 发现新版时，设置按钮会出现橙色提示点。同一版本只主动提醒一次。点「更新日志」可查看发布说明。
+2. 点 **一键更新** 开始后台下载。终端会校验 ZIP 的 SHA-256 和发布签名。下载期间可以继续使用。
+3. 等游戏计时结束，点 **重启并安装** 并确认。终端会先保存数据，托管计时器还会再次采样。确认没有活动会话后，更新器才会替换程序文件并启动新版。
+
+| 遇到的情况 | 处理方法 |
+| --- | --- |
+| 一直显示等待 | 在「设置 → 后台服务」查看计时器状态。退出正在计时的游戏，等待下一次采样。 |
+| 下载或签名校验失败 | 保留当前版本，稍后重试。检查发布页是否同时提供 ZIP、`.zip.sha256` 和 `.zip.sig`。 |
+| 保存失败 | 安装取消，窗口保留。确认存档目录可写后重试。 |
+| 安装或启动失败 | 更新器会尝试恢复旧版。如果更新中断，关闭无响应的终端，再从原目录启动。恢复完成前保留 `.rhine-pending` 和 `.rhine-*` 目录。 |
+
+更新器备份的是程序文件。若要保留可恢复的个人数据副本，请使用[完整存档备份](#存档与升级)。
 
 ## 存档与升级
 
@@ -219,11 +245,11 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper 
 | 想改什么 | 在哪里改 | 怎样生效 |
 | --- | --- | --- |
 | 游戏本体、打卡阈值 | 「设置 → 游戏管理」里的游戏进程名、计时规则、打卡阈值（秒） | 保存后重启计时器 |
-| 按安装目录监视游戏，排除启动器 | [auto_daily.py](tools/auto-daily/auto_daily.py#L45) 的 `RULES`、`EXTRA_PREFIXES` | 重启脚本，打包版需先重新打包 |
-| Steam 账号筛选 | [本机配置](#时长数据从哪里来) `steam-accounts.json`，由 [configured_accounts](tools/auto-daily/steam_playtime.py#L98) 读取 | 下次生成快照 |
-| Steam 游戏分类 | [steam_playtime.py](tools/auto-daily/steam_playtime.py#L11) 的 `STEAM_EXCLUDE_IDS`、`STEAM_LIVE_IDS` | 重启脚本，打包版需先重新打包 |
-| AI 可以看到哪些游戏字段 | [app.js](web/app.js#L826) 的 `assistantGameSnapshot` | 完全退出并重开终端 |
-| 卡池外环按多少天显示 | [rhine-orbit.js](web/rhine-orbit.js#L185) 的 `VERSION_CYCLE_DAYS`，默认 28 | 完全退出并重开终端 |
+| 按安装目录监视游戏，排除启动器 | [auto_daily.py](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/auto_daily.py#L46) 的 `RULES`、`EXTRA_PREFIXES` | 重启脚本，打包版需先重新打包 |
+| Steam 账号筛选 | [本机配置](#时长数据从哪里来) `steam-accounts.json`，由 [configured_accounts](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/steam_playtime.py#L98) 读取 | 下次生成快照 |
+| Steam 游戏分类 | [steam_playtime.py](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/steam_playtime.py#L11) 的 `STEAM_EXCLUDE_IDS`、`STEAM_LIVE_IDS` | 重启脚本，打包版需先重新打包 |
+| AI 可以看到哪些游戏字段 | [app.js](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/web/app.js#L855) 的 `assistantGameSnapshot` | 完全退出并重开终端 |
+| 卡池外环按多少天显示 | [rhine-orbit.js](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/web/rhine-orbit.js#L185) 的 `VERSION_CYCLE_DAYS`，默认 28 | 完全退出并重开终端 |
 | 语音轮换与触发延迟 | [voices.json](web/audio/voices.json) 的 `voices` 和 `actions`，延迟单位为秒 | 完全退出并重开终端，确认音频文件名一致 |
 
 <details>
@@ -231,9 +257,9 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper 
 
 如果游戏本体有独立的进程名，先在任务管理器的「详细信息」页确认文件名，再填进「游戏管理 → 游戏进程名」，例如 `DemoClient.exe`。这里只填文件名，不带路径。两款游戏不能共用同一个自定义进程名。
 
-内置路径是示例。你可以用 [watcher-paths.json](tools/auto-daily/README.md#本机监视目录) 单独保存自己的目录和排除项，源码和打包版都会在计时器重启时读取。分享代码时请保留示例路径。
+内置路径是示例。你可以用 [watcher-paths.json](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/README.md#本机监视目录) 单独保存自己的目录和排除项，源码和打包版都会在计时器重启时读取。分享代码时请保留示例路径。
 
-如果两款游戏的本体都叫 `Game.exe`，可以按安装目录区分。假设「示例游戏」的本体和更新器都在 `D:\Games\Demo\Client` 下，退出游戏后更新器仍会常驻。在 [`RULES` 字典](tools/auto-daily/auto_daily.py#L45) 的右花括号前加入下面这一项，保留原有条目。
+如果两款游戏的本体都叫 `Game.exe`，可以按安装目录区分。假设「示例游戏」的本体和更新器都在 `D:\Games\Demo\Client` 下，退出游戏后更新器仍会常驻。在 [`RULES` 字典](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/auto_daily.py#L46) 的右花括号前加入下面这一项，保留原有条目。
 
 ```python
     "示例游戏": (
@@ -246,7 +272,7 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper 
 - 只想在后台记时长、不要在日常列表里出现，可以把游戏名写进 `watcher-paths.json` 的 `TRACK_ONLY` 并在 `RULES` 里配同名规则，不必在「游戏管理」建条目；这类游戏只出现在时长档案里。
 - 第一项是本体所在目录，也会匹配子目录。尽量选范围小的目录，避免把同盘其他游戏算进去。
 - 第二项是要排除的程序完整路径。没有排除项就写 `()`，只有一条时保留末尾逗号。另一个安装位置可以加到 `EXTRA_PREFIXES`。
-- **使用目录规则时，把界面里的「游戏进程名」留空。** [`apply_host_rules`](tools/auto-daily/auto_daily.py#L90) 会优先使用手填的进程名，替换该游戏的目录规则。具体匹配顺序见 [`match_process`](tools/auto-daily/auto_daily.py#L168)。
+- **使用目录规则时，把界面里的「游戏进程名」留空。** [`apply_host_rules`](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/auto_daily.py#L91) 会优先使用手填的进程名，替换该游戏的目录规则。具体匹配顺序见 [`match_process`](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/auto_daily.py#L169)。
 
 退出游戏并关闭「终端托管计时器」。修改后，如果已有 `services\RhineWatcher.exe`，按[打包说明](#开发与构建)重新生成 EXE。然后重新开启托管。验证时可以让更新器保持运行，只退出游戏本体，检查这段时长是否正常结算。
 
@@ -264,7 +290,7 @@ if (-not $result.ok) { throw $result.message }
 $result.games | Where-Object { -not $_.daily } | Select-Object name, weekly, cardLeft
 ```
 
-如果希望助手还能直接判断月卡是否有效，打开 [`assistantGameSnapshot(game)`](web/app.js#L826)，在返回对象的 `cardLeft:game.cardLeft,` 后加一行。
+如果希望助手还能直接判断月卡是否有效，打开 [`assistantGameSnapshot(game)`](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/web/app.js#L855)，在返回对象的 `cardLeft:game.cardLeft,` 后加一行。
 
 ```javascript
     hasActiveCard: game.cardLeft > 0,
@@ -275,8 +301,8 @@ $result.games | Where-Object { -not $_.daily } | Select-Object name, weekly, car
 **要新增一条 AI 指令时**，沿用已有指令的路径，依次核对以下位置。
 
 1. [daily-helper.ps1](tools/bionic/daily-helper/scripts/daily-helper.ps1) 的 `ValidateSet` 和请求参数。脚本读取本机连接文件，通过 `POST /api/assistant/command` 提交请求。
-2. [RhineTerminal.Assistant.cs](src/RhineTerminal.Assistant.cs#L309) 的 `SubmitAssistantCommandAsync`。校验指令、参数、授权和重复请求，保留本地计时器的独立权限范围。
-3. [app.js](web/app.js#L701) 的 `executeAssistantCommand`。同步更新允许的指令及执行分支。涉及写入时，等保存确认后再返回成功。
+2. [RhineTerminal.Assistant.cs](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/src/RhineTerminal.Assistant.cs#L309) 的 `SubmitAssistantCommandAsync`。校验指令、参数、授权和重复请求，保留本地计时器的独立权限范围。
+3. [app.js](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/web/app.js#L702) 的 `executeAssistantCommand`。同步更新允许的指令及执行分支。涉及写入时，等保存确认后再返回成功。
 4. 更新 [助手调用说明](tools/bionic/daily-helper/SKILL.md) 和测试。修改过 C# 后，完全退出终端并重新运行 `build\Start.ps1`。
 
 </details>
@@ -294,14 +320,16 @@ $result.games | Where-Object { -not $_.daily } | Select-Object name, weekly, car
 
 ## 开发与构建
 
+[独立更新器](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/updater/Program.cs) · [便携包构建](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/build/Package.ps1) · [发布与签名](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/build/RELEASE.md)
+
 桌面宿主使用 WinForms + WebView2，界面用原生 HTML、CSS 和 JavaScript，三维与音频分别由 WebGL2 和 Web Audio 驱动。
 
 | 目录 | 入口 |
 | --- | --- |
-| [src](src/) | 桌面窗口、托盘、设置、存档迁移和本地接口 |
+| [src](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/tree/ea792da728b7d02c463464050d9eddc77de8b12c/src/) | 桌面窗口、托盘、设置、存档迁移和本地接口 |
 | [web](web/) | [三维渲染](web/rhine-motif.js) · [页面交互](web/rhine-pages.js) · [声音调度](web/rhine-audio.js) |
-| [build](build/) | [编译并启动](build/Start.ps1) · [WebView2 依赖](build/lib/) |
-| [tools](tools/) | [计时器源码](tools/auto-daily/auto_daily.py) · [独立运行与诊断](tools/auto-daily/README.md) · [回归脚本](tools/check-daily.cjs) |
+| [build](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/tree/ea792da728b7d02c463464050d9eddc77de8b12c/build/) | [编译并启动](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/build/Start.ps1) · [WebView2 依赖](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/tree/ea792da728b7d02c463464050d9eddc77de8b12c/build/lib/) |
+| [tools](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/tree/ea792da728b7d02c463464050d9eddc77de8b12c/tools/) | [计时器源码](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/auto_daily.py) · [独立运行与诊断](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/README.md) · [回归脚本](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/check-daily.cjs) |
 
 <details>
 <summary>打包计时器与运行回归测试</summary>
@@ -312,11 +340,13 @@ $result.games | Where-Object { -not $_.daily } | Select-Object name, weekly, car
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-watcher.ps1
 ```
 
-计时器自测使用 Python。前端回归还需要 Node.js、可被 Node 解析的 Playwright 和 Microsoft Edge。测试脚本使用隔离数据。
+在源码根目录运行以下命令。计时器自测需要 Python 3.11 或更高版本，更新器测试需要 PowerShell 7.4 或更高版本（`pwsh`）。前端回归还需要 Node.js、可被 Node 解析的 Playwright 和 Microsoft Edge。测试脚本使用隔离数据。
 
 ```powershell
 py -3 -B .\tools\auto-daily\auto_daily.py --selftest
-foreach ($suite in 'boot','daily','ledger','access','timed','audio','resilience') {
+pwsh -File .\tools\check-updates.ps1
+pwsh -File .\tools\check-installer.ps1
+foreach ($suite in 'boot','daily','ledger','access','timed','audio','resilience','updates') {
     node ".\tools\check-$suite.cjs"
     if ($LASTEXITCODE -ne 0) { throw "$suite failed" }
 }

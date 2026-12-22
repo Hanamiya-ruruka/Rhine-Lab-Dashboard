@@ -1,5 +1,21 @@
 # Rhine Terminal 变更记录
 
+## v2.3.0 · 未发布 / Unreleased
+
+### 简体中文
+
+- **Windows x64 便携版**　完整解压 ZIP 后即可启动终端。包内含 RhineWatcher、WebView2 依赖库、本地助手 Skill 和三语手册。仍需 WebView2 Runtime，无需单独安装 Python。
+- **更新提醒**　启动后在后台检查 GitHub 稳定版，同一版本只主动提醒一次。可在「设置 → 常规 → 系统更新」查看版本和上次成功检查时间、手动检查或关闭每日检查。
+- **一键更新与恢复**　便携版按需下载，验证 SHA-256 和发布签名。计时中会推迟安装。确认重启后，独立更新器备份并替换发行文件，等待新版启动确认。安装或启动失败时尝试恢复旧版。
+- **首次迁移**　V2.2 用户需要手动下载便携包。源码版保留检查更新功能，继续通过源码构建升级。[迁移步骤](readme_CN.md#从-v22-迁移)
+
+### English
+
+- **Portable Windows x64 build.** Extract the ZIP and run the terminal. The package includes RhineWatcher, WebView2 libraries, the local assistant skill, and all three guides. WebView2 Runtime is required. Python is optional for source builds and unnecessary for the portable build.
+- **Update notifications.** The terminal checks GitHub for stable releases in the background and announces each new version once. Under **Settings → General → System updates**, see the last successful check, check manually, or turn off daily checks.
+- **In-app updates and recovery.** The portable build downloads updates on request and verifies the SHA-256 checksum and release signature. Installation waits for tracking to finish and for you to confirm the restart. A separate updater backs up the application files, installs the update, and checks that the new version starts. It attempts to restore the previous version if installation or startup fails.
+- **Moving from V2.2.** Download the first portable build manually. Source builds can check for releases and still require a rebuild to upgrade. [Migration steps](readme_EN.md#moving-from-v22)
+
 ## v2.2 · 2026-12-21
 
 ### 简体中文

@@ -12,37 +12,44 @@ I built this terminal to answer those questions for the games I play. Open a gam
 
 The [Möbius strip](docs/media/rhine-terminal-cover.jpg), double helix, and archive array share the same 240 glass panels. **Hold the center for one second** to switch between Dailies and the Ledger. **Hold the clock for 1.8 seconds** to open the Time Archive. Keep holding when you see `ACCESS DENIED`.
 
-[Quick start](#quick-start) · [Startup](#startup-and-background-services) · [Screens](#the-three-screens) · [Watcher](#automatic-tracking-and-check-ins) · [Steam](#playtime-sources) · [Backups](#backups-and-upgrades) · [Local assistants](#local-assistants) · [Customization](#customization) · [FAQ](#faq) · [Development](#development-and-builds) · [Changelog](CHANGELOG.md)
+[Quick start](#quick-start) · [Moving from V2.2](#moving-from-v22) · [Updates and recovery](#updates-and-recovery) · [Startup](#startup-and-background-services) · [Screens](#the-three-screens) · [Watcher](#automatic-tracking-and-check-ins) · [Steam](#playtime-sources) · [Backups](#backups-and-upgrades) · [Local assistants](#local-assistants) · [Customization](#customization) · [FAQ](#faq) · [Development](#development-and-builds) · [Changelog](CHANGELOG.md)
 
 > [!IMPORTANT]
 > The layout is tuned for **3440 × 1440 at 125% Windows display scaling**. Other configurations may need layout adjustments. Contributions for 1080p and 1440p displays are welcome.
 
-### Roadmap
-
-The current aim is to ship these updates before the Lunar New Year.
-
-- **V2.3** adds portable ZIP builds, update reminders and in-app updates.
-- **V2.4** connects the three screens through shared game IDs, direct navigation, and unified game profiles.
+**Planned for V2.4** — Shared game IDs will connect daily tasks, expenses, and playtime in a single game profile with links to all three screens.
 
 ## Quick start
 
-**Portable ZIP.** Download the `-win-x64.zip` asset from [Releases](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/releases). Extract it into its own writable folder and run `RhineTerminal.exe`. Watcher is included and runs without Python. Keep `portable.files` and `RhineUpdater.exe`. If Windows flags an unknown publisher, verify the source and SHA-256 before proceeding. Keep security protections enabled.
+You need **Windows 10 or 11 (x64)** and Microsoft Edge WebView2 Runtime. The portable build includes RhineWatcher, the local assistant skill, and all three guides. You can use it without Python, Node.js, or the .NET SDK.
 
-**Updates.** In Settings → General → System updates, check manually or disable daily checks. Choose **Update now** to download in the background. The terminal checks the SHA-256 and release signature and waits for active tracking to finish. Confirm the restart to install. A failed save cancels installation. The updater attempts to restore the previous version if installation or startup fails. After an interruption, reopen the original executable and keep the recovery folder until startup succeeds. Source builds only check for updates.
+### Install the portable build
 
-You'll need **Windows 10 or 11 (x64)** and the Microsoft Edge WebView2 Runtime. Manual check-ins, banner tracking, and expense logging work without Python, Node.js, or the .NET SDK.
+1. Open [GitHub Releases](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/releases). Under **Assets**, look for `Rhine-Lab-Dashboard-v2.3.0-win-x64.zip`. The version number changes with each release. Both `Source code (zip)` and **Code → Download ZIP** contain source files.
+2. Extract the entire ZIP into its own writable folder, such as `D:\Apps\Rhine`. Keep the three DLLs, `web`, `services`, `RhineUpdater.exe`, and `portable.files` alongside the main executable.
+3. Run `RhineTerminal.exe`. If Windows reports a missing WebView2 Runtime, install it from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/) and try again.
 
-**From source.** Clone the [repository](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard) or choose **Code → Download ZIP** and extract it. Open PowerShell in the folder containing `build`, `src`, and `web`, then run this command.
+If SmartScreen displays a warning, check the repository and filename. Open PowerShell in the download folder, run the command below, and compare the hash with the matching `.zip.sha256` file. If they differ, do not run the program. If antivirus software quarantines a file, review the alert and leave protection enabled.
+
+```powershell
+Get-FileHash .\Rhine-Lab-Dashboard-v2.3.0-win-x64.zip -Algorithm SHA256
+```
+
+### Moving from V2.2
+
+The first upgrade from V2.2 is manual. Wait for tracking to finish. In the old version, open **Settings → Storage**, back up your data, and note the data folder. If **Launch at sign-in** is enabled, turn it off in the old version before choosing **Quit** from the tray menu.
+
+Extract the portable build to a separate folder and keep your source checkout. Start the new version under the same Windows account. Check your daily tasks, ledger, playtime, and data folder before turning startup back on. For a new PC, see [Backups and upgrades](#backups-and-upgrades).
+
+### Run from source
+
+Clone the [repository](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard) or download and extract the source ZIP. Open PowerShell in the folder containing `build`, `src`, and `web`, then run the following command.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build\Start.ps1
 ```
 
-The script uses the 64-bit .NET Framework compiler included with Windows to build and launch `RhineTerminal.exe`. You can double-click the executable next time. After updating the source, quit from the system tray and run the script again.
-
-**From a prebuilt package.** Keep the three DLLs, `web\`, and any bundled `services\` folder beside `RhineTerminal.exe`. Run the executable from that folder so it can find the interface and audio files.
-
-The repository includes the [process tracker](tools/auto-daily/auto_daily.py), [Steam playtime reader](tools/auto-daily/steam_playtime.py), and [local assistant script](tools/bionic/daily-helper/scripts/daily-helper.ps1). Tracking and assistant access have separate switches.
+The script uses the .NET Framework compiler included with Windows. After updating the source, quit from the tray and run the script again. Source builds only check for updates. Keep custom interface and audio changes in your source checkout because portable updates replace distributed files.
 
 ### First launch
 
@@ -126,7 +133,7 @@ Built-in rules cover Zenless Zone Zero, Wuthering Waves, 异象回声, 蓝色星
 
 In local tests, some HoYoverse games and the Japanese version of 蓝色星原 stopped exposing executable paths after anti-cheat started. If a session is missing, check the following in order.
 
-1. **Installation path.** Verify the game folder. Leave **Process name** blank for directory rules, set the [local paths](tools/auto-daily/README.md#本机监视目录), and exclude persistent launchers and updaters.
+1. **Installation path.** Verify the game folder. Leave **Process name** blank for directory rules, set the [local paths](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/README.md#本机监视目录), and exclude persistent launchers and updaters.
 2. **Executable name.** When the path is unreadable, Watcher tries exact names on its allowlist. If the executable has a unique name, enter it in **Games** and restart Watcher. A manual name replaces that game's directory rule.
 3. **Process identity.** Once Watcher recognizes a process, it can use the process ID, creation time, and name to follow it through temporary path failures. It cannot reliably track a hidden process or one whose creation time is unavailable.
 
@@ -163,9 +170,26 @@ To combine two accounts, use `["123456789", "987654321"]`. Use `[]` or delete th
 
 Both the script and the packaged tracker read the file on the next snapshot. Wait about a minute, then select **Sync playtime**. The file stays in this Windows user folder even if you move your saved data. Keep it and any `playtime.json` containing account information out of shared copies.
 
-To change Steam classification, edit `STEAM_EXCLUDE_IDS` and `STEAM_LIVE_IDS` in [steam_playtime.py](tools/auto-daily/steam_playtime.py). The live-service group prioritizes local tracking data.
+To change Steam classification, edit `STEAM_EXCLUDE_IDS` and `STEAM_LIVE_IDS` in [steam_playtime.py](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/steam_playtime.py). The live-service group prioritizes local tracking data.
 
 </details>
+
+## Updates and recovery
+
+Open **Settings → General → System updates** to see your version, the latest release, and the last successful check. By default, the terminal checks GitHub for stable releases once a day. You can turn off **Check for updates automatically** and still use **Check for updates**. Automatic checks fail silently when offline. Manual checks show the result.
+
+1. An orange dot on Settings indicates an available update. Each release triggers one notification. Select **Release notes** to review the changes.
+2. Select **Update now** to download in the background. You can keep using the app while it verifies the ZIP’s SHA-256 checksum and release signature.
+3. After tracking ends, select **Restart and install** and confirm. The terminal saves your data. If managed tracking is enabled, Watcher takes another sample to confirm there are no active sessions before the updater replaces application files and starts the new version.
+
+| What you see | What to do |
+| --- | --- |
+| Waiting for tracking or the service | Check **Settings → Services**. Exit any tracked games and wait for the next sample. |
+| Download or verification failed | Keep your current version and retry later. Check that the release includes the ZIP, `.zip.sha256`, and `.zip.sig`. |
+| Save failed | Installation stops and the window stays open. Check that you can write to the data folder, then retry. |
+| Installation or startup failed | The updater attempts to restore the previous version. After an interruption, close any unresponsive instance and reopen the app from the original folder. Keep `.rhine-pending` and the `.rhine-*` folders until recovery finishes. |
+
+The updater backs up application files. To keep a separate copy of your personal data, create a [full archive](#backups-and-upgrades).
 
 ## Backups and upgrades
 
@@ -220,9 +244,9 @@ All paths are relative to the project root.
 | Change | Where | When it takes effect |
 | --- | --- | --- |
 | Process, mode, check-in threshold | Settings → Games | Save and restart Watcher |
-| Game directories and exclusions | `RULES` and `EXTRA_PREFIXES` in [auto_daily.py](tools/auto-daily/auto_daily.py) | Restart the script or rebuild the packaged tracker |
+| Game directories and exclusions | `RULES` and `EXTRA_PREFIXES` in [auto_daily.py](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/auto_daily.py) | Restart the script or rebuild the packaged tracker |
 | Steam accounts | [steam-accounts.json](#playtime-sources), read by `configured_accounts` | Next snapshot |
-| Steam categories | `STEAM_EXCLUDE_IDS` and `STEAM_LIVE_IDS` in [steam_playtime.py](tools/auto-daily/steam_playtime.py) | Restart the script or rebuild the packaged tracker |
+| Steam categories | `STEAM_EXCLUDE_IDS` and `STEAM_LIVE_IDS` in [steam_playtime.py](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/steam_playtime.py) | Restart the script or rebuild the packaged tracker |
 | Game fields exposed to assistants | `assistantGameSnapshot` in [app.js](web/app.js) | Quit and reopen |
 | Banner countdown scale | `VERSION_CYCLE_DAYS` in [rhine-orbit.js](web/rhine-orbit.js), default 28 | Quit and reopen |
 | Voice rotation and delays | `voices` and `actions` in [voices.json](web/audio/voices.json). Delays are in seconds. | Check filenames, quit, and reopen |
@@ -232,9 +256,9 @@ All paths are relative to the project root.
 
 If the game has a unique executable, look it up in Task Manager under **Details**. Enter just the filename, such as `DemoClient.exe`, under **Settings → Games → Process name**. Two games cannot share a custom process name.
 
-Keep personal paths and exclusions in [watcher-paths.json](tools/auto-daily/README.md#本机监视目录). Both builds read it when Watcher restarts. Leave the sample paths in the source when sharing code.
+Keep personal paths and exclusions in [watcher-paths.json](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/README.md#本机监视目录). Both builds read it when Watcher restarts. Leave the sample paths in the source when sharing code.
 
-If two games use `Game.exe`, use installation folders to distinguish them. Suppose Demo Game and its persistent updater both live in `D:\Games\Demo\Client`. To make a built-in rule, add this entry inside the existing `RULES` dictionary in [auto_daily.py](tools/auto-daily/auto_daily.py).
+If two games use `Game.exe`, use installation folders to distinguish them. Suppose Demo Game and its persistent updater both live in `D:\Games\Demo\Client`. To make a built-in rule, add this entry inside the existing `RULES` dictionary in [auto_daily.py](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/auto_daily.py).
 
 ```python
     "Demo Game": (
@@ -276,7 +300,7 @@ Quit and reopen the terminal, then run `list` to verify the new field. It uses t
 To add an assistant command, follow the existing request path.
 
 1. Extend `ValidateSet` and request parameters in [daily-helper.ps1](tools/bionic/daily-helper/scripts/daily-helper.ps1). It reads the local connection file and sends `POST /api/assistant/command`.
-2. Check arguments, authorization, and duplicate requests in `SubmitAssistantCommandAsync` in [RhineTerminal.Assistant.cs](src/RhineTerminal.Assistant.cs). Keep Watcher permissions separate.
+2. Check arguments, authorization, and duplicate requests in `SubmitAssistantCommandAsync` in [RhineTerminal.Assistant.cs](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/src/RhineTerminal.Assistant.cs). Keep Watcher permissions separate.
 3. Update the allowlist and implementation in `executeAssistantCommand` in [app.js](web/app.js). Wait for save confirmation before reporting success.
 4. Update the [skill instructions](tools/bionic/daily-helper/SKILL.md) and tests. After changing C#, quit completely and rerun `build\Start.ps1`.
 
@@ -296,14 +320,16 @@ To add an assistant command, follow the existing request path.
 
 ## Development and builds
 
+[Updater](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/updater/Program.cs) · [Portable build](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/build/Package.ps1) · [Release signing guide in Chinese](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/build/RELEASE.md)
+
 The desktop host uses WinForms and WebView2. The interface uses HTML, CSS, and JavaScript, with WebGL2 for rendering and Web Audio for sound.
 
 | Directory | Entry points |
 | --- | --- |
-| [src](src/) | Window, system tray, settings, data migration, and local API |
+| [src](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/tree/ea792da728b7d02c463464050d9eddc77de8b12c/src/) | Window, system tray, settings, data migration, and local API |
 | [web](web/) | [Renderer](web/rhine-motif.js) · [Screen interactions](web/rhine-pages.js) · [Audio](web/rhine-audio.js) |
-| [build](build/) | [Build and launch](build/Start.ps1) · [WebView2 dependencies](build/lib/) |
-| [tools](tools/) | [Watcher](tools/auto-daily/auto_daily.py) · [Standalone setup and diagnostics in Chinese](tools/auto-daily/README.md) · [Regression tests](tools/check-daily.cjs) |
+| [build](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/tree/ea792da728b7d02c463464050d9eddc77de8b12c/build/) | [Build and launch](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/build/Start.ps1) · [WebView2 dependencies](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/tree/ea792da728b7d02c463464050d9eddc77de8b12c/build/lib/) |
+| [tools](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/tree/ea792da728b7d02c463464050d9eddc77de8b12c/tools/) | [Watcher](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/auto_daily.py) · [Standalone setup and diagnostics in Chinese](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/auto-daily/README.md) · [Regression tests](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/blob/ea792da728b7d02c463464050d9eddc77de8b12c/tools/check-daily.cjs) |
 
 <details>
 <summary>Package Watcher and run regression tests</summary>
@@ -314,11 +340,13 @@ With PyInstaller installed in your Python environment, run the following command
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-watcher.ps1
 ```
 
-Watcher self-tests require Python. Frontend tests also require Node.js, Playwright available to Node, and Microsoft Edge. The tests use isolated data.
+Run the following commands from the source root. Watcher tests require Python 3.11 or later. Update tests use PowerShell 7.4 or later (`pwsh`). Frontend tests also require Node.js, Playwright available to Node, and Microsoft Edge. The tests use isolated data.
 
 ```powershell
 py -3 -B .\tools\auto-daily\auto_daily.py --selftest
-foreach ($suite in 'boot','daily','ledger','access','timed','audio','resilience') {
+pwsh -File .\tools\check-updates.ps1
+pwsh -File .\tools\check-installer.ps1
+foreach ($suite in 'boot','daily','ledger','access','timed','audio','resilience','updates') {
     node ".\tools\check-$suite.cjs"
     if ($LASTEXITCODE -ne 0) { throw "$suite failed" }
 }
