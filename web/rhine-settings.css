@@ -111,3 +111,11 @@
   #settingsDialog .settings-head h3 {font-size:22px}
   .config-code {font-size:9px}
 }
+#settingsButton.has-update {position:relative}
+#settingsButton.has-update::after {
+  content:"";position:absolute;right:2px;top:2px;width:7px;height:7px;
+  border-radius:50%;background:#ff7900;box-shadow:0 0 0 1px var(--card)
+}
+#general #updateSection .config-line {min-height:58px;padding-block:9px;flex-wrap:wrap}
+#updateSection .update-actions {display:flex;flex-wrap:wrap;gap:8px}
+#updateSection.has-update #updateVersions {color:#984000}

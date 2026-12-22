@@ -154,7 +154,74 @@ function setupGameEditor(dialog, setBusy) {
   return {reset,dirty,feedback};
 }
 
+function setupUpdates(dialog) {
+  if (!DESKTOP) return;
+  const by = id => document.getElementById(id);
+  const section = by('updateSection'), toggle = by('updateAuto'), check = by('updateCheck');
+  const settings = by('settingsButton'), notes = by('updateNotes'), result = by('updateResult');
+  const title = settings.title;
+  let state, timer, busy = false, hidden = false, due = 0;
+  function acknowledge() {
+    state.unseen = false;
+    api('updates', {action:'seen'}).catch(() => {});
+  }
+  function remind() {
+    if (!state?.enabled || !state.available || !state.unseen || hidden || document.hidden || dialog.open) return;
+    notify(uiText('发现新版本') + ' v' + state.latest + ' · ' + uiText('设置') + ' → ' + uiText('系统更新'));
+    acknowledge();
+  }
+  window.chrome?.webview?.addEventListener('message', event => {
+    if (event.data === 'rhine:hidden') hidden = true;
+    if (event.data === 'rhine:shown') { hidden = false; remind(); }
+  });
+  document.addEventListener('visibilitychange', remind);
+  dialog.addEventListener('close', remind);
+  function display(data) {
+    state = data;
+    due = Date.now() + data.next;
+    section.hidden = false;
+    toggle.checked = data.enabled;
+    settings.classList.toggle('has-update', data.available);
+    section.classList.toggle('has-update', data.available);
+    settings.title = data.available ? title + ' · ' + uiText('发现新版本') + ' v' + data.latest : title;
+    by('updateVersions').textContent = uiText('当前版本') + ' v' + data.current +
+      (data.latest ? '   /   ' + uiText('最新版本') + ' v' + data.latest : '');
+    by('updateTime').textContent = data.checkedAt ? uiText('上次成功检查') + ' ' +
+      new Date(data.checkedAt).toLocaleString(RhineI18n.locale) : uiText('尚未检查更新');
+    notes.hidden = !data.latest;
+    result.textContent = !data.latest ? '' : uiText(data.available ? '发现新版本' :
+      data.latest === data.current ? '已是最新版本' : '当前版本高于公开版本');
+  }
+  async function run(action) {
+    if (busy) return;
+    busy = toggle.disabled = check.disabled = notes.disabled = true;
+    if (action === 'check') result.textContent = uiText('正在检查更新…');
+    try {
+      const data = await api('updates', action ? {action} : undefined);
+      if (!data.current) return;
+      display(data);
+      if (action === 'check' && data.error)
+        result.textContent = uiText(data.error === 'limited' ? 'GitHub 限制了请求，请稍后重试。' : '无法检查更新，请稍后重试。');
+      if (action === 'check' && !data.error && data.available && data.unseen) acknowledge();
+      if (!action || action === 'auto') remind();
+    } catch {
+      if (state) toggle.checked = state.enabled;
+      if (action && action !== 'auto') result.textContent = uiText(action === 'open' ? '无法打开更新日志。' :
+        action === 'check' ? '无法检查更新，请稍后重试。' : '无法保存更新设置。');
+    } finally {
+      busy = toggle.disabled = check.disabled = notes.disabled = false;
+      clearTimeout(timer);
+      if (state?.enabled) timer = setTimeout(() => run('auto'), Math.max(15000, due - Date.now()));
+    }
+  }
+  toggle.onchange = () => run(toggle.checked ? 'enable' : 'disable');
+  check.onclick = () => run('check');
+  notes.onclick = () => run('open');
+  run();
+}
+
 function setupTerminalSettings(dialog) {
+  setupUpdates(dialog);
   const by = id => document.getElementById(id);
   const status = by('settingsStatus');
   const tabs = [...dialog.querySelectorAll('[data-panel]')];
@@ -235,6 +302,8 @@ function setupTerminalSettings(dialog) {
     switchTab(tabs[0]);
     display();
     dialog.showModal();
+    if (by('updateSection').classList.contains('has-update'))
+      by('updateSection').scrollIntoView({block:'nearest'});
     if (!DESKTOP) status.textContent = uiText('请在桌面终端中管理系统设置。');
     else load();
     refresh = setInterval(() => { if (!by('services').hidden) load(); }, 5000);

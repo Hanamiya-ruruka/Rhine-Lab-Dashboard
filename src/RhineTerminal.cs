@@ -408,7 +408,7 @@ public partial class RhineTerminal : Form
             Trace("REQ " + args.Request.Method + " " + args.Request.Uri);
             string absolutePath = new Uri(args.Request.Uri).AbsolutePath;   // /api/xxx
             string route = absolutePath.Substring(5);
-            if ((route == "terminal" || route == "storage") &&
+            if ((route == "terminal" || route == "storage" || route == "updates") &&
                 (view.CoreWebView2.Source != "https://" + VirtualHost + "/index.html" ||
                  !args.Request.Headers.Contains("X-Desktop-Token") ||
                  args.Request.Headers.GetHeader("X-Desktop-Token") != "index.html"))
@@ -469,6 +469,7 @@ public partial class RhineTerminal : Form
 
     async Task<ApiResult> DispatchAsync(string route, string method, string body, string revisionHeader)
     {
+        if (route == "updates") return await UpdateRequest(method, body);
         if (route == "terminal" && method == "GET") return TerminalStatus();
         if (route == "terminal" && method == "POST") return await ChangeOptions(body);
         if (route == "storage" && method == "POST") return await StorageAction(body);

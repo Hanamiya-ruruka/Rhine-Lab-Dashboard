@@ -636,6 +636,19 @@
     <label class="config-line"><span>开机自启动<small>登录 Windows 后自动启动终端。</small></span><input type="checkbox" id="startup" data-option disabled></label>
     <label class="config-line"><span>自启时收进托盘<small>自动启动时跳过动画，手动打开时照常显示窗口。</small></span><input type="checkbox" id="trayLogin" data-option disabled></label>
     <label class="config-line"><span>播放开机动画<small>下次启动时生效。</small></span><input type="checkbox" id="animation" data-option disabled></label>
+    <div id="updateSection" hidden>
+      <h4>系统更新</h4>
+      <label class="config-line"><span>自动检查更新<small>每天向 GitHub 查询一次，不会自动下载。</small></span>
+        <input type="checkbox" id="updateAuto" disabled>
+      </label>
+      <div class="config-line">
+        <span role="status"><span id="updateVersions"></span><small id="updateTime"></small><small id="updateResult"></small></span>
+        <div class="update-actions">
+          <button class="secondary" id="updateNotes" hidden>更新日志 ↗</button>
+          <button class="secondary" id="updateCheck">检查更新</button>
+        </div>
+      </div>
+    </div>
   </section>
   <section id="gamesConfig" class="config-panel" hidden>
     <p class="sub">本程序默认最多接入 <strong>6 款游戏</strong>，超过 6 款未作任何适配。</p>
