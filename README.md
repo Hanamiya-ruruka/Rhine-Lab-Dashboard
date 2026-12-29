@@ -4,6 +4,8 @@
 
 **Windows 10 / 11 x64** · WebView2 Runtime · [GitHub Releases](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/releases) · [CHANGELOG](CHANGELOG.md) · [GPL-3.0](LICENSE)
 
+[![No Anthropic](https://img.shields.io/badge/NO-ANTHROPIC-black?style=flat-square&labelColor=CC785C)](#no-anthropic)
+
 [中文使用手册](readme_CN.md) · [English guide](readme_EN.md) · [日本語ガイド](readme_JP.md)
 
 ![Rhine Lab Dashboard — Daily Archive, Game Ledger and Time Archive](docs/media/terminal-tour.gif)
@@ -61,5 +63,11 @@ Rhine Lab Dashboard は、『アークナイツ』のライン生命をモチー
 **[AI アシスタントとの連携](readme_JP.md#ローカルアシスタントとの連携)**　ローカルスクリプトやスキルに対応した AI アシスタントと連携できます。「設定 → バックグラウンド」で「AIによる操作を許可」をオンにすると、デイリーの進捗確認、ピックアップキャラや開催期間の更新、支出の記録、登録済みゲームの起動を依頼できます。
 
 **RhineWatcher** を有効にすると、プレイ時間を自動で記録できます。時間だけを記録するか、設定した時間以上プレイしてゲームを終了したときにデイリーも自動で完了扱いにするかを、ゲームごとに選べます。
+
+## No Anthropic
+
+This project stands in solidarity with the No Anthropic License movement. We oppose Anthropic's use of this project's code, documentation, and assets for model training or commercial development.
+
+This statement expresses the maintainer's position and does not modify the terms of the [GNU GPL v3.0](LICENSE).
 
 Copyright (c) 2026, 花见谷凰仙
