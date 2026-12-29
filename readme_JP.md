@@ -362,4 +362,6 @@ foreach ($suite in 'boot','daily','ledger','access','timed','audio','resilience'
 
 本プロジェクトは『アークナイツ』のライン生命をモチーフにした非公式の個人制作ファン作品です。Hypergryph および『アークナイツ』公式とは関係ありません。プロジェクトのコードは GNU General Public License v3.0 の下で公開しています（[LICENSE](LICENSE) を参照）。名称、設定、素材の権利は各権利者に帰属します。権利に関するお問い合わせは [Issue](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/issues) からお願いいたします。
 
+Anthropic 社の大規模言語モデルを使って本プロジェクトの内容を読み取ったり、整理・変更したりすることはご遠慮ください。また、これらのモデルが生成したプルリクエストや Issue は受け付けません。
+
 Copyright (c) 2026, 花见谷凰仙

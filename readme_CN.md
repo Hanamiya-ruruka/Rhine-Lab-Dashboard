@@ -362,4 +362,6 @@ foreach ($suite in 'boot','daily','ledger','access','timed','audio','resilience'
 
 本项目是受《明日方舟》莱茵生命启发的个人同人作品，与鹰角网络及《明日方舟》官方无关。项目代码以 GNU General Public License v3.0 授权，详见 [LICENSE](LICENSE)。相关名称、设定与素材的权利归各自权利人所有。如有权利方面的问题，请通过 [Issue](https://github.com/Hanamiya-ruruka/Rhine-Lab-Dashboard/issues) 联系作者。
 
+本项目不欢迎使用 Anthropic 旗下的大语言模型读取、整理或修改项目内容，也不接受由这些模型生成的 PR 或 Issue。
+
 Copyright (c) 2026, 花见谷凰仙
