@@ -66,8 +66,10 @@ Rhine Lab Dashboard は、『アークナイツ』のライン生命をモチー
 
 ## No Anthropic
 
-This project stands in solidarity with the No Anthropic License movement. We oppose Anthropic's use of this project's code, documentation, and assets for model training or commercial development.
+This project supports the No Anthropic License movement and the goals of [MIT + No Claude (MITNC-1.0)](https://github.com/the-shop/mitnc/blob/main/versions/MITNC-1.0/LICENSE). We oppose Anthropic's use of this project's code, documentation, and assets for model training or commercial development.
 
 This statement expresses the maintainer's position and does not modify the terms of the [GNU GPL v3.0](LICENSE).
+
+Please read the [contribution guidelines](CONTRIBUTING.md) before opening an issue or pull request.
 
 Copyright (c) 2026, 花见谷凰仙
