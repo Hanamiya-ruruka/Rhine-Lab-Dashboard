@@ -21,7 +21,7 @@ async function check(browser) {
     game, sessions:200-i*35, hours:[1124.18,643.59,398.32,227.61,126.2,38.7][i]
   }));
   const dailyMs = [14,65,0,0,100,163,28,57,0,89,32,0,41,27,156,74,0,81,64,28,0,0,15,44,21,0,60,120,0,33].map(m=>m*60000);
-  const profile = {dailyMs, knownMs:819396000, knownSessions:95, lastMs:1980000, longestMs:11040000, lastEnd:'2026-12-13T10:12:00+09:00',partial:false};
+  const profile = {dailyMs, knownMs:819396000, knownSessions:95, lastMs:1980000, longestMs:11040000, lastEnd:'2026-12-13T01:12:00Z',partial:false};
   let data = {ok:true,generatedAt:new Date().toISOString(),tracked,steam:{solo},
     activity:{dayKey:'2026-12-13',byGame:{'绝区零':profile}}};
   await page.route('**/data/playtime.json*',r=>r.fulfill({json:data}));
@@ -182,6 +182,7 @@ async function check(browser) {
   assert.equal(await loc('#tel-dayBars i').count(),30);
   assert.match(await read('dayValue'),/12-13.*33 分钟/);
   assert.match(await read('activityLongest'),/3 时 04 分/);
+  assert.equal(await read('detailLast'),'2026-12-13 10:12');
   await shot('activity-detail');
   await loc('#tel-dayPicker').focus();
   await page.keyboard.press('ArrowLeft');

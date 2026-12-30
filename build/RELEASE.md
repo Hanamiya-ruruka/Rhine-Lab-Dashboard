@@ -7,9 +7,9 @@
 
    ```powershell
    $zip = 'D:\Release\Rhine-Lab-Dashboard-v2.3.0-win-x64.zip'
-   ./build/Test-Package.ps1 -Zip $zip
+   ./build/Test-Package.ps1 -AllowUnsigned -Zip $zip
    ./build/Sign.ps1 -Zip $zip
-   ./build/Test-Package.ps1 -Zip $zip
+   ./build/Test-Package.ps1 -RequireSignature -Zip $zip
    ```
 
 3. 确认输出包含 `Verified release signature`，把同名 `.zip.sig` 附加到同一个草稿。核对 ZIP、SHA-256、签名三份资产后正式发布。签名后不要重新压缩。缺少签名时客户端拒绝安装。

@@ -1140,8 +1140,26 @@ void main() {
     outColor = mix(mix(baseOut, turbineOut, uTurbineBlend), dnaOut, uDnaError);
 }`;
 
+  // Initialization owns all allocations until the full program and FBO are ready.
+  const allocations = [];
+  function allocate(kind, ...args) {
+    const object = gl['create'+kind](...args);
+    if (!object) throw new Error('WebGL allocation failed: '+kind);
+    allocations.push([kind,object]);
+    return object;
+  }
+  function finishSetup(success) {
+    if (!success) {
+      gl.useProgram(null);
+      gl.bindVertexArray(null);
+    }
+    for (const [kind,object] of allocations.reverse()) {
+      if (!success || kind === 'Shader') gl['delete'+kind](object);
+    }
+    allocations.length = 0;
+  }
   function compile(type, source) {
-    const shader = gl.createShader(type);
+    const shader = allocate('Shader', type);
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
@@ -1162,7 +1180,7 @@ void main() {
   const orderData = new Float32Array(finCount);
 
   function setup() {
-    const program = gl.createProgram();
+    const program = allocate('Program');
     const vertex = compile(gl.VERTEX_SHADER, vertexSource);
     const fragment = compile(gl.FRAGMENT_SHADER, fragmentSource);
     gl.attachShader(program, vertex);
@@ -1170,32 +1188,31 @@ void main() {
     gl.transformFeedbackVaryings(program,
       ['tfCenterId', 'tfOrientation', 'tfSizeMaterial', 'tfClip'], gl.INTERLEAVED_ATTRIBS);
     gl.linkProgram(program);
-    gl.deleteShader(vertex);
-    gl.deleteShader(fragment);
+
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       throw new Error(gl.getProgramInfoLog(program));
     }
     sceneProgram = program;
     gl.useProgram(program);
-    menuBuffer = gl.createBuffer();
+    menuBuffer = allocate('Buffer');
     gl.bindBuffer(gl.UNIFORM_BUFFER, menuBuffer);
     gl.bufferData(gl.UNIFORM_BUFFER, menuFins, gl.DYNAMIC_DRAW);
     gl.uniformBlockBinding(program, gl.getUniformBlockIndex(program, 'MenuFins'), 0);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, menuBuffer);
-    morphBuffer = gl.createBuffer();
+    morphBuffer = allocate('Buffer');
     gl.bindBuffer(gl.UNIFORM_BUFFER, morphBuffer);
     gl.bufferData(gl.UNIFORM_BUFFER, finCount * 12 * 4, gl.DYNAMIC_DRAW);
     gl.uniformBlockBinding(program, gl.getUniformBlockIndex(program, 'MorphFins'), 1);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, morphBuffer);
-    meshVAO = gl.createVertexArray();
+    meshVAO = allocate('VertexArray');
     gl.bindVertexArray(meshVAO);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ARRAY_BUFFER, allocate('Buffer'));
     gl.bufferData(gl.ARRAY_BUFFER, box, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
     gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-    orderBuffer = gl.createBuffer();
+    orderBuffer = allocate('Buffer');
     gl.bindBuffer(gl.ARRAY_BUFFER, orderBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, orderData.byteLength, gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(2);
@@ -1206,7 +1223,7 @@ void main() {
     gl.clearColor(0, 0, 0, 0);
 
     gl.activeTexture(gl.TEXTURE0);
-    shadowMap = gl.createTexture();
+    shadowMap = allocate('Texture');
     gl.bindTexture(gl.TEXTURE_2D, shadowMap);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, shadowSize, shadowSize);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -1215,7 +1232,7 @@ void main() {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
-    shadowFramebuffer = gl.createFramebuffer();
+    shadowFramebuffer = allocate('Framebuffer');
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFramebuffer);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowMap, 0);
     gl.drawBuffers([gl.NONE]);
@@ -1227,7 +1244,7 @@ void main() {
     // Keep the shadow map on unit 0 and the two printed faces on separate units.
     function makePlateTexture(unit) {
       gl.activeTexture(unit);
-      const texture = gl.createTexture();
+      const texture = allocate('Texture');
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, HERO_TEX_W, HERO_TEX_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -1261,7 +1278,9 @@ void main() {
     try {
       uniforms = setup();
       if (!canvas.isConnected) slot.append(canvas);
+      finishSetup(true);
     } catch (error) {
+      finishSetup(false);
       window.__motifError = String((error && error.message) || error);
       console.warn('Rhine 3D:', error);
       return false;
@@ -1297,8 +1316,12 @@ void main() {
   let trembleMotion = null;
   let styleState = '';
   let lost = false;
+  const lifetime = new AbortController();
   canvas.addEventListener('webglcontextlost', () => {
     lost = true;
+    lifetime.abort();
+    resizeObserver.disconnect();
+    visibilityObserver.disconnect();
     cancelAnimationFrame(frame);
     if (frozen) cancelAnimationFrame(frozen.animation);
     showModel(false);
@@ -1311,7 +1334,7 @@ void main() {
   if (boot) window.addEventListener('rhine:boot-end', () => {
     phase = Math.max(phase,1.35);
     requestDraw();
-  }, {once:true});
+  }, {once:true,signal:lifetime.signal});
   let dissolveSmooth = 0;
   let flow = 0;
   let spin = 0;
@@ -1340,6 +1363,7 @@ void main() {
   let hostHidden = false;
   const paused = ()=>hostHidden || document.hidden;
   function requestDraw() {
+    if (frozen?.progress===1 && motionPreference.matches && visible && !lost && !paused()) frozen.resumeDrawing?.();
     if (!frozen && !frame && !lost && visible && !paused()) frame = requestAnimationFrame(draw);
   }
   function syncDrawing() {
@@ -1355,12 +1379,18 @@ void main() {
       else requestDraw();
     }
   }
-  document.addEventListener('visibilitychange',syncDrawing);
-  window.chrome?.webview?.addEventListener('message',event=>{
+  document.addEventListener('visibilitychange',syncDrawing,{signal:lifetime.signal});
+  motionPreference.addEventListener('change',syncDrawing,{signal:lifetime.signal});
+  const hostVisibility = event=>{
     if (event.data!=='rhine:hidden' && event.data!=='rhine:shown') return;
     hostHidden = event.data==='rhine:hidden';
     syncDrawing();
-  });
+  };
+  window.chrome?.webview?.addEventListener?.('message',hostVisibility);
+  lifetime.signal.addEventListener('abort',()=>{
+    window.chrome?.webview?.removeEventListener?.('message',hostVisibility);
+    clearTimeout(staticPulseTimeout);
+  },{once:true});
 
   function amount(source) {
     const value = Number(source);
@@ -2253,7 +2283,7 @@ void main() {
     if (!ctx || !heroCardTex || lost) return;
     const W = HERO_TEX_W, H = HERO_TEX_H;
     const MONO = '"Cascadia Mono", "Consolas", "SFMono-Regular", ui-monospace, monospace';
-    const CJK = '"Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif';
+    const CJK = getComputedStyle(document.body).getPropertyValue('--cjk').trim() || 'sans-serif';
     const NUM = 'Arial, "Helvetica Neue", sans-serif';
     const padL = 44, padR = W - 44;
     const colStr = String(cell.lane + 1).padStart(2, '0');
@@ -2438,17 +2468,19 @@ void main() {
   // independently of the live decorative stream on the other side.
   function printAnalysis(meta) {
     const ctx = ensureHeroCanvas();
+    if (!ctx || !archiveBack || lost || !meta) return;
     const white = '#f1efe9', grey = '#abaeae', amber = '#ff8022';
-    const mono = 'Consolas, monospace', sans = RhineI18n.japanese ? 'Arial, "Yu Gothic UI", Meiryo, sans-serif' : 'Arial, "Microsoft YaHei UI", sans-serif';
+    const mono = 'Consolas, monospace';
+    const sans = getComputedStyle(document.body).getPropertyValue('--cjk').trim() || 'sans-serif';
     const rect = (x,y,w,h,color) => {
       ctx.fillStyle = color;
       ctx.fillRect(x,y,w,h);
     };
-    const label = (text,x,y,size,color=white,font=sans,align='left',weight=500) => {
+    const label = (text,x,y,size,color=white,font=sans,align='left',weight=500,maxWidth=350) => {
       ctx.font = weight+' '+size+'px '+font;
       ctx.fillStyle = color;
       ctx.textAlign = align;
-      ctx.fillText(text,x,y);
+      drawFittedText(ctx,String(text).replace(/ +/g,' ').trim(),x,y,maxWidth,size,14,s=>weight+' '+s+'px '+font);
     };
     ctx.save();
     ctx.textBaseline = 'alphabetic';
@@ -2456,12 +2488,12 @@ void main() {
     rect(42,34,100,35,amber);
     label(meta.code,92,60,24,'#080b0c',mono,'center',700);
     label('TIME ANALYSIS',163,60,23,white,mono);
-    label(meta.sectorLabel,683,60,22,grey,mono,'right');
+    label(meta.sectorLabel,758,60,22,grey,sans,'right',500,330);
     rect(42,87,716,2,'#777a7a');
     ctx.fillStyle = white;
     ctx.textAlign = 'left';
     drawFittedText(ctx,meta.title,42,150,710,46,30,s=>'700 '+s+'px '+sans);
-    label(uiText('累计时长  /  HOURS'),42,203,21,grey,mono);
+    label(uiText('累计时长  /  HOURS'),42,203,21,grey,sans);
     ctx.fillStyle = white;
     drawFittedText(ctx,meta.hoursText,38,289,468,92,54,s=>'500 '+s+'px Arial');
     label(uiText('组内排名'),752,203,21,grey,sans,'right');
@@ -2472,8 +2504,8 @@ void main() {
       rect(42,316,716,1,'#777a7a');
       for (const [i,value] of windows.entries()) {
         const x = [42,400,758][i], align = ['left','center','right'][i];
-        label(headings[i],x,351,22,grey,sans,align);
-        label(value,x,393,32,i===0 ? amber : white,sans,align,600);
+        label(headings[i],x,351,22,grey,sans,align,500,222);
+        label(value,x,393,32,i===0 ? amber : white,sans,align,600,222);
       }
       const peak = Math.max(1,...daily);
       daily.forEach((ms,i)=>{
@@ -2488,7 +2520,7 @@ void main() {
       const gauges = [[uiText('组内占比'), meta.share],[uiText('总时长占比'),meta.totalShare]];
       for (const [index,[title,value]] of gauges.entries()) {
         const y = 345+index*66;
-        label(title,42,y+7,24);
+        label(title,42,y+7,24,white,sans,'left',500,154);
         rect(204,y-10,403,14,'#393e40');
         rect(204,y-10,403*value/100,14,index ? white : amber);
         for (let i=1;i<50;i++) rect(204+Math.floor(403*i/50),y-10,2,14,'#0e1113');
@@ -3164,29 +3196,32 @@ void main() {
     const blendLayers = turbinePath || (returningDna && liveMobius > 0 ? effectiveDenied < 0.98 || deniedSweep < 1 : layered);
     paintFrame(flow, camNow, angles, bootPose[1], bootPose[0], blendLayers && dnaError < 1);
     // Project the printed edge from the same pose, lens and canvas used for this frame.
+    let archiveProjection;
     if (turbine && pickup.read > 0 && pickup.id === pickup.pending && heroCardActiveMeta) {
       const side = pickup.id < outerCount ? -1 : 1;
       const rect = archiveAperture ? frozen.rect : canvas.getBoundingClientRect();
       const project = local => projectFinCenter(morphPoint(pickup.id, local),camNow,[shiftX,shiftY],frozen.aspect,rect);
       let edge = project([0.5,side*0.5,0.18]);
       let bounds;
-      if (pickup.progress === 1) {
+      if (edge && pickup.progress === 1) {
         const corners = [];
         for (const face of [-0.5,0.5]) for (const end of [-0.5,0.5]) {
           const point = project([face,end,0.18]);
-          if (side*point.x > side*edge.x) edge = point;
+          if (point && side*point.x > side*edge.x) edge = point;
           corners.push(project([face,end,0.5]),project([face,end,-0.5]));
         }
-        const xs = corners.map(p=>p.x), ys = corners.map(p=>p.y);
-        bounds = {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)};
+        if (corners.every(Boolean)) {
+          const xs = corners.map(p=>p.x), ys = corners.map(p=>p.y);
+          bounds = {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)};
+        }
       }
-      projectedCard = true;
-      slot.dispatchEvent(new CustomEvent('rhine-archive-projection', {detail:edge && {
+      if (edge && (pickup.progress !== 1 || bounds)) archiveProjection = {
         x:edge.x, y:edge.y, side, bounds, progress:pickup.read, id:heroCardActiveMeta.id, ...heroCardCell
-      }}));
-    } else if (projectedCard) {
-      projectedCard = false;
-      slot.dispatchEvent(new CustomEvent('rhine-archive-projection'));
+      };
+    }
+    if (archiveProjection || projectedCard) {
+      projectedCard = Boolean(archiveProjection);
+      slot.dispatchEvent(new CustomEvent('rhine-archive-projection', {detail:archiveProjection}));
     }
     if (form === 'dna' && progress === 1) {
       const points=[];
@@ -3590,6 +3625,8 @@ void main() {
     const frameAspect = canvas.width / canvas.height;
     const sceneTime = reduce ? 0 : phase;
     const bounds = canvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height || !canvas.height || !canvas.width ||
+        (readingViewport && (!slot.clientWidth || !slot.clientHeight))) return;
     gl.uniform2f(uniforms.uGridOrigin, bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
     gl.uniform1f(uniforms.uFrameAspect, frameAspect);
     const camera = dailyCamera(readingViewport ? slot.clientWidth / slot.clientHeight : frameAspect, intro);
@@ -3680,7 +3717,7 @@ void main() {
     pointerX = 2 * event.clientX / window.innerWidth - 1;
     pointerY = 2 * event.clientY / window.innerHeight - 1;
     lastPointer = performance.now();
-  }, { passive: true });
+  }, { passive: true, signal:lifetime.signal });
 
   function triggerPulse({ source } = {}) {
     if (!visible || lost || paused() || slot.dataset.bootClock) return;
@@ -3707,8 +3744,8 @@ void main() {
     requestDraw();
   }
 
-  if (interactive) slot.addEventListener('rhine-pulse', triggerPulse);
-  new ResizeObserver(() => {
+  if (interactive) slot.addEventListener('rhine-pulse', triggerPulse,{signal:lifetime.signal});
+  const resizeObserver = new ResizeObserver(() => {
     resized = true;
     if (frozen) {
       if (!paused() && syncFrozenCanvasSize() && visible) drawMorphFrame();
@@ -3719,11 +3756,16 @@ void main() {
     } else {
       requestDraw();
     }
-  }).observe(slot);
-  new IntersectionObserver(([entry]) => {
+  });
+  resizeObserver.observe(slot);
+  const visibilityObserver = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
-    requestDraw();
-  }).observe(slot);
+    if (frozen?.progress===1) {
+      if (visible && !paused() && !lost) frozen.resumeDrawing?.();
+      else cancelAnimationFrame(frozen.animation);
+    } else requestDraw();
+  });
+  visibilityObserver.observe(slot);
 
   function rotAxis(v, axis, a) {
     const sN = Math.sin(a), cN = Math.cos(a);
@@ -3914,7 +3956,7 @@ void main() {
       pose.animation = requestAnimationFrame(advance);
     };
     function advance(frameTime) {
-      if (paused() && pose.progress===1) return;
+      if ((!visible || paused()) && pose.progress===1) return;
       if (lost || frozen !== pose) {
         endRotation();
         return;
@@ -3981,7 +4023,8 @@ void main() {
         lastForm = form;
         slot.dispatchEvent(new Event('rhine-form-change'));
       }
-      if (frozen === pose && (!paused() || pose.progress<1)) pose.animation = requestAnimationFrame(advance);
+      if (frozen === pose && (pose.progress<1 || (visible && !paused() &&
+          (!motionPreference.matches || finishing || resized)))) pose.animation = requestAnimationFrame(advance);
     }
     pose.animation = requestAnimationFrame(advance);
     return target;
@@ -4061,11 +4104,13 @@ void main() {
     },
     setTimeFault(on) {
       timeFault = !!on;
+      requestDraw();
       heroStreamDirty = true;
     },
-    setArchiveAperture(width) { archiveAperture = width; },
+    setArchiveAperture(width) { if (archiveAperture !== width) { archiveAperture = width; requestDraw(); } },
     releaseArchiveCard() {
       pickup.releasing = pickup.id >= 0;
+      requestDraw();
     },
     setArchiveTurn(target, drag = false) {
       inspection.from = inspection.angle;
@@ -4073,6 +4118,7 @@ void main() {
       inspection.drag = drag;
       inspection.elapsed = 0;
       archiveAnimating = true;
+      requestDraw();
     },
     setTurbineSectors(outerWeights, innerWeights) {
       turbineSectors.outer = buildTurbineSectorLayout('outer', outerWeights);
@@ -4080,6 +4126,7 @@ void main() {
       requestDraw();
     },
     highlightTurbineSector(role, index, sectors, meta = null) {
+      requestDraw();
       const layout = turbineSectors[role];
       if (!layout || index < 0 || index >= layout.count) {
         turbineHighlight = [0, 0];

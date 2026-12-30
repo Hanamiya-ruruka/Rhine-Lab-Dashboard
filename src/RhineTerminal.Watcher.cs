@@ -63,7 +63,7 @@ public partial class RhineTerminal
     }
     void Supervise()
     {
-        if (exitRequested || storageBusy || stopping || !options.watcher) return;
+        if (trial != null || exitRequested || storageBusy || stopping || !options.watcher) return;
         string exitDetail = "";
         try
         {
@@ -127,21 +127,25 @@ public partial class RhineTerminal
             if (installing) File.Delete(control + ".blocked");
             if (!watcherProcess.HasExited) File.WriteAllText(control + (installing ? ".upgrade" : ".stop"), "");
             var wait = Stopwatch.StartNew();
-            while (!watcherProcess.HasExited && !File.Exists(control + ".saved") &&
+            while (!watcherProcess.HasExited &&
                    wait.ElapsedMilliseconds < 20000) {
                 if (installing && File.Exists(control + ".blocked")) throw new IOException(Ui("请等待当前操作完成"));
                 await Task.Delay(100);
             }
             bool saved = File.Exists(control + ".saved");
             if (installing && !saved) throw new IOException(Ui("计时器没有确认保存，请检查数据目录"));
-            if (!saved && !watcherProcess.HasExited) throw new IOException(Ui("计时器仍在保存，请稍后重试"));
+            if (!watcherProcess.HasExited) throw new IOException(Ui("计时器仍在保存，请稍后重试"));
             bool failed = !saved && File.Exists(control + ".ready");
             ReleaseWatcher();
             if (failed) throw new IOException(Ui("计时器没有确认保存，请检查数据目录"));
         }
         finally {
             stopping = false;
-            if (installing && control != null) File.Delete(control + ".upgrade");
+            if (installing && control != null) {
+                try { File.Delete(control + ".upgrade"); }
+                catch (IOException ex) { Trace("WATCH " + ex.Message); }
+                catch (UnauthorizedAccessException ex) { Trace("WATCH " + ex.Message); }
+            }
         }
     }
 }

@@ -23,7 +23,8 @@ public partial class RhineTerminal
     }
     void LoadTerminalOptions()
     {
-        options = File.Exists(OptionsFile) ? Json().Deserialize<TerminalOptions>(File.ReadAllText(OptionsFile)) : new TerminalOptions();
+        string raw = ReadOptionalSnapshotText(OptionsFile);
+        options = raw == null ? new TerminalOptions() : Json().Deserialize<TerminalOptions>(raw);
         if (options == null) throw new InvalidDataException(Ui("终端设置无法读取"));
     }
     static string ReadRun(string key)

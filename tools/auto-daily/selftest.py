@@ -1,22 +1,25 @@
 """Offline acceptance/regression tests; all HTTP is intercepted in memory."""
-from contextlib import redirect_stdout
+from contextlib import contextmanager, nullcontext, redirect_stdout
 from datetime import datetime, timedelta
 import io
 import http.client
 import json
 import os
 from pathlib import Path
+from queue import Queue
 import secrets
 import socket
 import ssl
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
-from threading import Event
+from threading import Event, Timer
+from types import SimpleNamespace
 import urllib.error
 import urllib.parse
 
 import auto_daily as app
+import atomic_io
 import steam_playtime as steam
 
 
@@ -222,6 +225,25 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(self.fake.writes[0]["expectedDay"], row["day_key"])
         self.assertEqual(self.fake.writes[0]["expectedDailyRevision"], 4)
 
+    def test_failed_reservation_save_does_not_send_or_poison_the_retry(self):
+        self.engine.defer_commands = True
+        row = self.session()
+        original_save = self.store.save
+
+        def fail_reservation():
+            if row["phase"] == "verify":
+                raise PermissionError("fixture")
+            original_save()
+
+        with patch.object(self.store, "save", side_effect=fail_reservation), self.assertRaises(PermissionError):
+            self.engine.flush()
+        self.assertEqual(row["phase"], "write")
+        self.assertFalse(self.store.ledger(self.game, row["day_key"]).get("attempted"))
+        self.assertEqual(self.fake.writes, [])
+        self.engine.flush()
+        self.assertEqual(row["action"], "marked")
+        self.assertEqual(len(self.fake.writes), 1)
+
     def test_host_threshold_does_not_discard_observed_time(self):
         with patch.dict(app.DAILY_SECONDS, {self.game: 300}):
             row = self.session(239)
@@ -235,13 +257,22 @@ class Acceptance(unittest.TestCase):
         for field in ("TRACKED_GAMES", "TRACK_ONLY"):
             self.enterContext(patch.object(app, field, getattr(app, field)))
         app.apply_host_rules({"games": [
-            {"name": self.game, "id": "old", "watchMode": "off"},
+            {"name": self.game, "id": "old", "watchMode": "off", "processName": "demo.exe"},
             {"name": "Demo", "id": "new", "processName": "Demo.EXE", "watchMode": "time"},
+            {"name": "Invalid", "id": None, "processName": "demo.exe"},
+            {"name": "Conflicting", "id": "duplicate", "processName": "conflict.exe"},
+            {"name": None, "id": "duplicate"},
+            None,
         ]})
         self.assertEqual(app.match_process(self.exe, "ZenlessZoneZero.exe"), (None, None))
         self.assertEqual(app.match_process(None, "DEMO.exe"), ("Demo", "configured_exe"))
+        self.assertEqual(app.match_process(None, "conflict.exe"), (None, None))
         self.assertIsNone(app.match_process(r"D:\other.exe", "DEMO.exe")[0])
         self.assertIn("Demo", app.TRACK_ONLY)
+        tracker = app.Tracker(self.engine, 30)
+        for tick in (0, 5):
+            self.poll_at(tracker, self.processes("", name="demo.exe"), tick)
+        self.assertEqual(tracker.games["Demo"].match, "configured_exe")
 
     def test_local_track_only_keeps_rule_without_terminal_game(self):
         for field in ("RULES", "EXTRA_PREFIXES", "NAME_FALLBACK", "CUSTOM_EXES", "GAME_IDS", "DAILY_SECONDS"):
@@ -251,7 +282,8 @@ class Acceptance(unittest.TestCase):
         config = {"RULES": {"后台计时": [r"C:\Apps\Demo\\", []]}, "TRACK_ONLY": ["后台计时"]}
         (self.root / "watcher-paths.json").write_text(json.dumps(config), encoding="utf-8")
         app.load_local_paths(self.root)
-        app.apply_host_rules({"games": [{"name": self.game, "id": "old", "watchMode": "auto"}]})
+        app.apply_host_rules({"games": [{"name": self.game, "id": "old", "watchMode": "auto", "processName": None}]})
+        self.assertEqual(app.match_process(self.exe, "ZenlessZoneZero.exe"), (self.game, "path"))
         self.assertEqual(app.match_process(r"C:\Apps\Demo\Game.exe", "Game.exe"), ("后台计时", "path"))
         self.assertIn("后台计时", app.TRACK_ONLY)
         self.assertIn("后台计时", app.TRACKED_GAMES)
@@ -836,15 +868,18 @@ class Acceptance(unittest.TestCase):
     def test_upgrade_requires_idle_sample_after_request(self):
         control = str(self.root / "worker")
         request = Path(control + ".upgrade")
+        self.assertFalse(app.upgrade_idle(control, app.now_jst(), True, {}))
         request.touch()
-        self.assertFalse(app.upgrade_idle(control, False, True, {}))
-        self.assertFalse(app.upgrade_idle(control, True, False, {}))
-        self.assertFalse(app.upgrade_idle(control, True, True, {"playing": object()}))
+        requested_at = datetime.fromtimestamp(request.stat().st_mtime, app.JST)
+        newer = requested_at + timedelta(seconds=1)
+        self.assertFalse(app.upgrade_idle(control, requested_at - timedelta(seconds=1), True, {}))
+        self.assertFalse(app.upgrade_idle(control, newer, False, {}))
+        self.assertFalse(app.upgrade_idle(control, newer, True, {"playing": object()}))
         self.assertTrue(Path(control + ".blocked").exists())
         self.assertEqual(Path(control + ".activity").read_text(), "busy")
-        self.assertTrue(app.upgrade_idle(control, True, True, {}))
+        self.assertTrue(app.upgrade_idle(control, newer, True, {}))
         request.unlink()
-        self.assertFalse(app.upgrade_idle(control, True, True, {}))
+        self.assertFalse(app.upgrade_idle(control, newer, True, {}))
 
     def test_36_watch_interval_default_and_configuration(self):
         for arguments, expected in ((["--watch"], 10), (["--watch", "--interval", "2.5"], 2.5)):
@@ -2160,8 +2195,8 @@ class DoctorTests(unittest.TestCase):
         self.locked_log_doctor("events.jsonl", "events.jsonl 无法追加，watcher 写诊断会失败")
 
     @unittest.skipUnless(app.os.name == "nt", "Windows sharing probe")
-    def test_114_doctor_tmp_real_share_lock_fails_without_writes(self):
-        self.locked_log_doctor("auto_daily.jsonl.tmp", "atomic_text 的临时文件不可写")
+    def test_114_doctor_projection_real_share_lock_fails_without_writes(self):
+        self.locked_log_doctor("auto_daily.jsonl", "auto_daily.jsonl 不可替换")
 
     @unittest.skipUnless(app.os.name == "nt", "Windows sharing probe")
     def test_115_doctor_absent_events_and_tmp_are_unverified_not_created(self):
@@ -2201,9 +2236,9 @@ class DoctorTests(unittest.TestCase):
             kernel.CreateFileW, kernel.CloseHandle = record_open, record_close
             with patch.object(app, "_doctor_file_api", return_value=kernel):
                 check = app.check_logs_writable(*app.probe_logs_writable(root))
-            self.assertEqual(check.level, "WARN")  # All four permissions still cannot prove real writes.
-            self.assertIn("已验：目录/主日志/events/临时文件 中 4 项，未验：无 0 项", check.message)
-            self.assertEqual([args[1] for args, _ in opened], [2, 0x10000, 0x4, 0x40000000])
+            self.assertEqual(check.level, "WARN")
+            self.assertIn("已验：目录/主日志/events 中 3 项，未验：临时文件 1 项", check.message)
+            self.assertEqual([args[1] for args, _ in opened], [2, 0x10000, 0x4])
             self.assertTrue(all(args[2] == 7 and args[4] == 3 for args, _ in opened))
             self.assertEqual([handle for _, handle in opened], closed)
             self.assertEqual(before, {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in root.iterdir()})
@@ -2330,7 +2365,7 @@ class DoctorTests(unittest.TestCase):
             lines = output.getvalue().splitlines()
             row, = [line for line in lines if "] 日志 |" in line]
             self.assertTrue(row.startswith("[WARN]"), row)
-            self.assertIn("已验：目录/主日志/events/临时文件 中 4 项，未验：无 0 项", row)
+            self.assertIn("已验：目录/主日志/events 中 3 项，未验：临时文件 1 项", row)
             # 汇总里的 OK 数量随 RULES 条目数变化（原基准：5 个游戏 → 11 项 OK）
             expected_ok = 11 - 5 + len(app.RULES)
             self.assertIn(f"[WARN] 汇总 | OK={expected_ok} WARN=1 FAIL=0 | 退出码=0", lines)
@@ -2360,7 +2395,7 @@ class DoctorTests(unittest.TestCase):
                     try:
                         row = app.check_logs_writable(*app.probe_logs_writable(root))
                         self.assertEqual(row.level, "WARN")
-                        self.assertIn("已验：目录/主日志/events/临时文件 中 4 项", row.message)
+                        self.assertIn("已验：目录/主日志/events 中 3 项，未验：临时文件 1 项", row.message)
                         self.assertIn("无法证明第三方持锁时真实日志仍可写", row.message)
                         self.assertEqual(app.doctor_exit_code([row]), 0)
                     finally:
@@ -2380,6 +2415,91 @@ class PlaytimeTracking(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_ignored_short_observation_does_not_block_manual_time(self):
+        game = next(iter(app.RULES))
+        start = app.now_jst() - timedelta(days=1)
+        self.store.data["sessions"] = [dict(game=game, start=start.isoformat(),
+            end=(start+timedelta(seconds=3)).isoformat(), duration_s=3, action="skipped")]
+        request = dict(id="", game=game, action="save", nonce="c"*36, start=start.isoformat(),
+                       end=(start+timedelta(minutes=3)).isoformat())
+        app.correct_time(self.store, request, Mock(games={}))
+        self.assertEqual(app.adjusted(self.store)[0][game]["total_s"], 180)
+
+    def test_activity_clock_rollback_keeps_elapsed_time(self):
+        now = datetime(2026, 12, 13, 10, tzinfo=app.JST)
+        row = dict(game="鸣潮", start=(now+timedelta(hours=1)).isoformat(), end=now.isoformat(),
+                   duration_s=150, observed_playtime=True)
+        self.store.data["sessions"] = [row.copy()]
+        profile = app.recent_activity(self.store, app.playtime_totals(self.store), now)["byGame"]["鸣潮"]
+        self.assertEqual(profile["dailyMs"][-1], 150000)
+        self.assertFalse(profile["partial"])
+        self.assertEqual(self.store.data["sessions"], [row])
+
+    def test_retention_keeps_receipts_and_rotates_events(self):
+        with patch.object(app, "LEDGER_DAYS", 2), patch.object(app, "DIAGNOSTIC_BYTES", 1):
+            for i in range(1, 5):
+                self.store.ledger("game", f"2026-01-0{i}")["confirmed"] = True
+                self.store.diagnostic("test", number=i)
+            self.store.save()
+            reopened = app.Store(self.root)
+            self.assertEqual(len(reopened.data["ledger"]), 2)
+            self.assertTrue(reopened.ledger("game", "2026-01-01")["confirmed"])
+            self.assertEqual(len(list((self.root / "logs").glob("events.jsonl*"))), 3)
+
+    def test_archived_receipt_survives_clock_rollback_and_missing_archive(self):
+        with patch.object(app, "LEDGER_DAYS", 1):
+            old, new = "2026-01-01", "2026-01-02"
+            self.store.ledger("game", old)["attempted"] = True
+            self.store.ledger("game", new)["attempted"] = True
+            self.store.save()
+            current = self.store.ledger("game", old)
+            self.store.save()
+            current["confirmed"] = True
+            self.store.save()
+            self.assertTrue(app.Store(self.root).ledger("game", old)["confirmed"])
+            self.store._history_path.unlink()
+            with self.assertRaisesRegex(ValueError, "Missing ledger history"):
+                app.Store(self.root).ledger("game", new)
+
+    def test_store_bom_and_invalid_root(self):
+        path = self.store.path
+        path.write_text(json.dumps(self.store.data), encoding="utf-8-sig")
+        self.assertEqual(app.Store(self.root).data, self.store.data)
+        path.write_text("null", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            app.Store(self.root)
+
+    def test_monitor_replays_after_failed_snapshot(self):
+        control = str(self.root / "worker")
+        game = next(iter(app.RULES))
+        start = app.now_jst() - timedelta(days=1)
+        request = dict(id="", action="save", game=game, nonce="b"*36,
+                       start=start.isoformat(), end=(start+timedelta(minutes=3)).isoformat())
+        Path(control + ".edit").write_text(json.dumps(request), encoding="utf-8")
+        tracker, export = Mock(games={}), Mock()
+        atomic = app.atomic_text
+        def locked(path, data):
+            if str(path).endswith(".monitor"):
+                raise PermissionError("busy")
+            atomic(path, data)
+        with patch.object(app, "MANAGED", control):
+            with patch.object(app, "atomic_text", locked), self.assertRaises(PermissionError):
+                app.publish_monitor(self.store, tracker, {}, start, None, export)
+            store = app.Store(self.root)
+            result = app.publish_monitor(store, tracker, {}, start, None, export)
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(app.adjusted(store)[0][game]["total_s"], 180)
+            self.assertFalse(Path(control + ".edit").exists())
+            undo = dict(id="manual-" + request["nonce"], action="undo", nonce="a"*36)
+            Path(control + ".edit").write_text(json.dumps(undo), encoding="utf-8")
+            with patch.object(app, "atomic_text", locked), self.assertRaises(PermissionError):
+                app.publish_monitor(store, tracker, {}, start, result, export)
+            store = app.Store(self.root)
+            result = app.publish_monitor(store, tracker, {}, start, result, export)
+            self.assertEqual(result, {"nonce": undo["nonce"], "status": "ok"})
+            self.assertNotIn(game, app.adjusted(store)[0])
+            self.assertFalse(Path(control + ".edit").exists())
 
     def test_monitor_projection_and_undo(self):
         game = next(iter(app.RULES))
@@ -2452,7 +2572,7 @@ class PlaytimeTracking(unittest.TestCase):
         path.write_text(json.dumps({
             "鸣潮": {"start": (last - timedelta(seconds=900)).isoformat(), "last": last.isoformat()},
             "短会话": {"start": (last - timedelta(seconds=30)).isoformat(), "last": last.isoformat()},
-        }, ensure_ascii=False), encoding="utf-8")
+        }, ensure_ascii=False), encoding="utf-8-sig")
         recovered = app.recover_open_sessions(self.store)
         self.assertEqual([row["game"] for row in recovered], ["鸣潮"])
         self.assertAlmostEqual(self.store.data["playtime"]["鸣潮"]["total_s"], 900, delta=3)
@@ -2581,6 +2701,248 @@ class PlaytimeTracking(unittest.TestCase):
                              ("http://127.0.0.1:30000/" + "b" * 32, "b" * 32))
 
 
+@unittest.skipUnless(os.name == "nt", "Windows file sharing")
+class WatcherIOTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def test_runtime_and_export_retry_real_read_locks(self):
+        store = app.Store(self.root)
+        store.save()
+        output = self.root / "playtime.json"
+        steam.write_json_atomic(output, {"version": 1})
+        for path, write in ((store.path, store.save),
+                            (output, lambda: steam.write_json_atomic(output, {"version": 2}))):
+            with self.subTest(path=path.name), path.open("rb") as reader:
+                release = Timer(0.5, reader.close)
+                release.start()
+                try:
+                    write()
+                finally:
+                    release.join()
+                self.assertFalse(list(path.parent.glob(path.name + ".*.tmp")))
+        self.assertEqual(json.loads(output.read_bytes()), {"version": 2})
+
+    def test_watch_runtime_failure_retries_once_or_preserves_heartbeat(self):
+        for persistent in (False, True):
+            with self.subTest(persistent=persistent), tempfile.TemporaryDirectory(dir=self.root) as folder:
+                root = Path(folder)
+                control = str(root / "worker")
+                api = Mock()
+                api._connection.side_effect = app.Unavailable("fixture")
+                app.atomic_text(root / "state.json", '{"games":[]}')
+                game = "鸣潮"
+                now = app.now_jst() - timedelta(minutes=3)
+                identity = app.ProcessIdentity(1, "2", "fixture.exe")
+                active = {identity: (game, "fixture.exe")}
+                samples = Queue()
+                for index, (snapshot, tick) in enumerate(((active, 0), (active, 130), ({}, 131))):
+                    samples.put((index, snapshot, now + timedelta(seconds=tick), tick))
+
+                reader = None
+                interrupted = []
+                diagnostic = app.Store.diagnostic
+
+                @contextmanager
+                def sampler(_interval):
+                    nonlocal reader
+                    reader = (root / "data" / "runtime.json").open("rb")
+                    yield samples
+
+                def log(store, event, **fields):
+                    diagnostic(store, event, **fields)
+                    if event == "watch_io":
+                        interrupted.append(event)
+                        if persistent:
+                            Path(control + ".stop").touch()
+                        else:
+                            reader.close()
+
+                with (patch.dict(app.os.environ, {"LOCALAPPDATA": folder, "RHINE_ROOT": folder,
+                                                 "RHINE_PARENT": "123"}),
+                      patch.object(app, "MANAGED", control),
+                      patch.object(app, "apply_host_rules"),
+                      patch.object(app, "GAME_IDS", {}),
+                      patch.object(app, "HelperHTTP", return_value=api),
+                      patch.object(app, "sample_processes", side_effect=sampler),
+                      patch.object(app, "process_alive", side_effect=lambda _: not Path(control + ".monitor").exists()),
+                      patch.object(app, "build_playtime", return_value={}),
+                      patch.object(app.Store, "diagnostic", new=log),
+                      patch.object(atomic_io, "time", Mock(sleep=lambda _: None)),
+                      redirect_stdout(io.StringIO())):
+                    args = SimpleNamespace(reset_auth=False, interval=60)
+                    try:
+                        if persistent:
+                            with self.assertRaises(PermissionError):
+                                app.watch(args)
+                        else:
+                            app.watch(args)
+                    finally:
+                        if reader:
+                            reader.close()
+
+                self.assertEqual(interrupted, ["watch_io"])
+                self.assertEqual(Path(control + ".saved").exists(), not persistent)
+                store = app.Store(root)
+                self.assertFalse(list(root.rglob("*.tmp")))
+                if persistent:
+                    self.assertEqual(store.data["sessions"], [])
+                    self.assertEqual(len(app.recover_open_sessions(store)), 1)
+                else:
+                    self.assertEqual(len(store.data["sessions"]), 1)
+                    self.assertEqual(app.recover_open_sessions(store), [])
+                    self.assertTrue((root / "playtime.json").exists())
+                self.assertEqual(app.playtime_totals(store)[game]["total_s"], 130)
+                api.call.assert_not_called()
+
+    def test_watch_retries_heartbeat_without_replaying_a_sampling_gap(self):
+        root = self.root
+        control = str(root / "worker")
+        api = Mock()
+        api._connection.side_effect = app.Unavailable("fixture")
+        app.atomic_text(root / "state.json", '{"games":[]}')
+        Path(control + ".upgrade").touch()
+        identity = app.ProcessIdentity(1, "2", "fixture.exe")
+        samples = Queue()
+        samples.put((1, {identity: ("Fixture", "fixture.exe")}, app.now_jst(), 10))
+
+        @contextmanager
+        def sampler(_interval):
+            yield samples
+
+        write = app.atomic_text
+        heartbeats = []
+
+        def fail_first_active_heartbeat(path, payload):
+            if path == app.heartbeat_path(root) and "Fixture" in payload:
+                heartbeats.append(payload)
+                if len(heartbeats) == 1:
+                    raise PermissionError("fixture heartbeat contention")
+            write(path, payload)
+
+        with (patch.dict(app.os.environ, {"LOCALAPPDATA": str(root), "RHINE_ROOT": str(root),
+                                          "RHINE_PARENT": "123"}),
+              patch.object(app, "MANAGED", control),
+              patch.object(app, "apply_host_rules"),
+              patch.object(app, "GAME_IDS", {}),
+              patch.object(app, "HelperHTTP", return_value=api),
+              patch.object(app, "sample_processes", side_effect=sampler),
+              patch.object(app, "process_alive", side_effect=lambda _: not Path(control + ".monitor").exists()),
+              patch.object(app, "build_playtime", return_value={}),
+              patch.object(app, "atomic_text", side_effect=fail_first_active_heartbeat),
+              redirect_stdout(io.StringIO()) as stdout):
+            app.watch(SimpleNamespace(reset_auth=False, interval=10))
+
+        self.assertEqual(len(heartbeats), 2)
+        self.assertEqual(heartbeats[0], heartbeats[1])
+        events = [json.loads(line)["event"] for line in stdout.getvalue().splitlines() if line.startswith("{")]
+        self.assertEqual(events.count("sampling_queue_overflow"), 1)
+        self.assertEqual(events.count("session_started"), 1)
+        self.assertEqual(events.count("watch_io"), 1)
+        rows = app.Store(root).data["sessions"]
+        self.assertEqual([(row["reason"], row["duration_s"]) for row in rows], [("monitoring_stopped", 0)])
+        self.assertEqual(Path(control + ".activity").read_text(), "busy")
+        self.assertTrue(Path(control + ".blocked").exists())
+        self.assertTrue(Path(control + ".saved").exists())
+
+    def test_watch_waits_for_fresh_idle_after_request_during_heartbeat_retry(self):
+        root = self.root
+        control = str(root / "worker")
+        request = Path(control + ".upgrade")
+        api = Mock()
+        api._connection.side_effect = app.Unavailable("fixture")
+        app.atomic_text(root / "state.json", '{"games":[]}')
+        old_sample = app.now_jst() - timedelta(seconds=10)
+        samples = Queue()
+        samples.put((0, {}, old_sample, 10))
+        heartbeat = app.heartbeat_path(root)
+        write = app.atomic_text
+        heartbeat_writes = []
+        reported = []
+
+        def fail_first_heartbeat(path, payload):
+            if path == heartbeat:
+                heartbeat_writes.append(payload)
+                if len(heartbeat_writes) == 1:
+                    request.touch()
+                    raise PermissionError("fixture heartbeat contention")
+            write(path, payload)
+
+        def monitor(_store, _tracker, _processes, observed_at, _result, _playtime):
+            reported.append(observed_at)
+            if len(reported) == 1:
+                activity = Path(control + ".activity")
+                self.assertTrue(activity.exists())
+                self.assertEqual(activity.read_text(), "idle")
+                self.assertFalse(Path(control + ".blocked").exists())
+                requested_at = datetime.fromtimestamp(request.stat().st_mtime, app.JST)
+                samples.put((1, {}, requested_at + timedelta(seconds=1), 20))
+
+        with (patch.dict(app.os.environ, {"LOCALAPPDATA": str(root), "RHINE_ROOT": str(root),
+                                          "RHINE_PARENT": "123"}),
+              patch.object(app, "MANAGED", control),
+              patch.object(app, "apply_host_rules"),
+              patch.object(app, "GAME_IDS", {}),
+              patch.object(app, "HelperHTTP", return_value=api),
+              patch.object(app, "sample_processes", side_effect=lambda _: nullcontext(samples)),
+              patch.object(app, "process_alive", side_effect=lambda _: len(reported) < 2),
+              patch.object(app, "build_playtime", return_value={}),
+              patch.object(app, "atomic_text", side_effect=fail_first_heartbeat),
+              patch.object(app, "publish_monitor", side_effect=monitor),
+              redirect_stdout(io.StringIO())):
+            app.watch(SimpleNamespace(reset_auth=False, interval=10))
+
+        self.assertEqual(reported, [old_sample])
+        self.assertGreaterEqual(len(heartbeat_writes), 3)
+        self.assertTrue(Path(control + ".saved").exists())
+
+    def test_persistent_export_preserves_prior_bytes_and_cleans_temp(self):
+        control = str(self.root / "worker")
+        path = self.root / "playtime.json"
+        app.atomic_text(self.root / "state.json", '{"games":[]}')
+        steam.write_json_atomic(path, {"previous": 1})
+
+        @contextmanager
+        def sampler(_interval):
+            yield Queue()
+
+        Path(control + ".stop").touch()
+        with (patch.dict(app.os.environ, {"LOCALAPPDATA": str(self.root), "RHINE_ROOT": str(self.root)}),
+              patch.object(app, "MANAGED", control),
+              patch.object(app, "apply_host_rules"),
+              patch.object(app, "sample_processes", side_effect=sampler),
+              patch.object(app, "build_playtime", return_value={"replacement": 2}),
+              patch.object(atomic_io, "time", Mock(sleep=lambda _: None)),
+              redirect_stdout(io.StringIO())):
+            args = SimpleNamespace(reset_auth=False, interval=60)
+            with path.open("rb") as reader:
+                with self.assertRaisesRegex(OSError, "final playtime export failed"):
+                    app.watch(args)
+                self.assertEqual(json.load(reader), {"previous": 1})
+                self.assertFalse(Path(control + ".saved").exists())
+            app.watch(args)
+            self.assertTrue(Path(control + ".saved").exists())
+            self.assertEqual(json.loads(path.read_bytes()), {"replacement": 2})
+        self.assertFalse(list(self.root.glob("*.tmp")))
+
+    def test_new_day_archive_contended_then_recovers_without_losing_receipt(self):
+        store = app.Store(self.root)
+        key = "2026-12-31"
+        app.atomic_text(store._history_path, json.dumps({key: {"game": {"attempted": True}}}))
+        kernel = app._doctor_file_api()
+        handle = kernel.CreateFileW(str(store._history_path), 0x80000000, 0, None, 3, 0, None)
+        self.assertNotIn(handle, (None, app.INVALID_HANDLE_VALUE))
+        try:
+            with patch.object(atomic_io, "time", Mock(sleep=lambda _: None)), self.assertRaises(PermissionError):
+                store.ledger("game", key)
+            self.assertNotIn(key, store.data["ledger"])
+        finally:
+            self.assertTrue(kernel.CloseHandle(handle))
+        self.assertTrue(store.ledger("game", key)["attempted"])
+
+
 class Results(unittest.TextTestResult):
     def addSuccess(self, test):
         super().addSuccess(test)
@@ -2622,6 +2984,39 @@ class SteamPlaytimeTests(unittest.TestCase):
         apps = " ".join(f'"{key}" {{ "Playtime" "{value}" }}' for key, value in times.items())
         body = '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { '
         self.write(f"userdata/{id}/config/localconfig.vdf", body + apps + " } } } } }")
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_window_api_bindings_reused(self):
+        bindings = app._window_apis()
+        self.assertIs(bindings, app._window_apis())
+        user, callback, query = bindings
+        self.assertEqual(user.EnumWindows.argtypes, [callback, app.wintypes.LPARAM])
+        self.assertEqual(len(query.argtypes), 4)
+        self.assertEqual(query.restype, app.wintypes.LONG)
+
+    def test_steam_alias_preserves_minutes_and_skips_generic_folders(self):
+        for appid, folder in [("11", "Win64"), ("12", "UniqueGame"),
+                              ("13", "Release"), ("14", "SameGame")]:
+            self.write(f"steamapps/appmanifest_{appid}.acf",
+                       '"AppState" { "appid" "' + appid + '" "installdir" "' + folder + '" }')
+        rules = {"local": (r"D:\games\UniqueGame", []), "other": (r"D:\games\win64", []),
+                 "generic": (r"D:\games\release", []), "a": (r"D:\games\SameGame", []),
+                 "b": (r"E:\games\SameGame", [])}
+        with (patch.object(app, "steam_root", return_value=self.root),
+              patch.object(app, "steam_libraries", return_value=[self.root]),
+              patch.object(app, "RULES", rules)):
+            self.assertEqual(app.local_steam_aliases(), {"12": "local"})
+            rows = [{"appid": "12", "name": "Original", "hours": 0.02}]
+            data = ({"solo": rows, "live": []}, {"solo": 1, "live": 0})
+            with patch.object(app, "read_steam_playtime", return_value=data):
+                report = app.build_playtime(app.Store(self.root), allow_network=False)
+            self.assertEqual(data[1], {"solo": 0, "live": 1})
+            self.assertEqual(report["totals"]["soloHours"], 0)
+            self.assertEqual(report["totals"]["liveHours"], 0.02)
+
+    def test_vdf_repeated_blocks_and_escapes(self):
+        text = r'"Root" { "Apps" { "1" "a\nb\tc" } } "ROOT" { "apps" { "2" "C:\\new\\test" } }'
+        self.assertEqual(steam.parse_vdf(text)["root"]["apps"], {"1": "a\nb\tc", "2": r"C:\new\test"})
 
     def test_vdf_quotes_comments_and_errors(self):
         self.assertEqual(steam.parse_vdf(r'"Root" { "Name" "a \"b\" { c }" } // tail'),
@@ -2676,6 +3071,79 @@ class SteamPlaytimeTests(unittest.TestCase):
                 self.assertEqual(result["accounts"], [])
                 self.assertEqual(totals["live"], 0)
                 self.assertIn("steam-accounts.json", result["note"])
+
+    def test_cache_merge_read_error_preserves_previous_names(self):
+        self.account("1", {"11": 120})
+        previous = '{"12":{"name":"Keep","lang":"schinese"}}'
+        self.write("data/steam-names.json", previous)
+        read_cache = steam.read_name_cache
+        def fail_reread(path, notes):
+            if not getattr(fail_reread, "called", False):
+                fail_reread.called = True
+                return read_cache(path, notes)
+            notes.append("cannot read Steam name cache")
+            return {}
+        with patch.object(steam, "read_name_cache", side_effect=fail_reread), \
+                patch.object(steam, "store_details", return_value={"name":"New", "lang":"default"}):
+            result, _ = steam.read_steam_playtime(self.cache)
+        self.assertIn("cannot read Steam name cache", result["note"])
+        self.assertEqual(self.cache.read_text(encoding="utf-8"), previous)
+
+    def test_store_throttle_and_miss_cache(self):
+        self.account("1", {"11": 120, "12": 120, "13": 120})
+        limited = steam.HTTPError("local", 429, "slow", {"Retry-After": "120"}, None)
+        with patch.object(steam, "store_details", side_effect=[None, limited]) as fetch:
+            steam.read_steam_playtime(self.cache)
+            steam.read_steam_playtime(self.cache)
+            self.assertEqual(fetch.call_count, 2)
+        cache = json.loads(self.cache.read_text(encoding="utf-8"))
+        self.assertIn("retryAfter", cache["11"])
+        self.assertIn("_store", cache)
+        self.assertNotIn("13", cache)
+
+    def test_store_confirmed_miss_sends_one_request(self):
+        self.account("1", {"11": 120})
+        with patch.object(steam, "urlopen", return_value=Response({"11": {"success": False}})) as fetch:
+            steam.read_steam_playtime(self.cache)
+            steam.read_steam_playtime(self.cache)
+        fetch.assert_called_once()
+        self.assertIn("retryAfter", json.loads(self.cache.read_bytes())["11"])
+
+    def test_store_temporary_errors_do_not_block_recovery(self):
+        self.account("1", {"11": 120, "12": 120})
+        failures = (TimeoutError(), urllib.error.URLError("offline"), http.client.IncompleteRead(b""),
+                    steam.HTTPError("local", 503, "unavailable", {}, None))
+        for failure in failures:
+            with self.subTest(failure=type(failure).__name__):
+                with patch.object(steam, "urlopen", side_effect=failure) as fetch:
+                    result, totals = steam.read_steam_playtime(self.cache)
+                fetch.assert_called_once()
+                self.assertTrue(result["stats"]["storeUnavailable"])
+                self.assertEqual(totals["solo"], 240)
+                self.assertFalse(self.cache.exists())
+        names = {appid: {"success": True, "data": {"name": f"Game {appid}"}} for appid in ("11", "12")}
+        with patch.object(steam, "urlopen", return_value=Response(names)) as fetch:
+            result, _ = steam.read_steam_playtime(self.cache)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual([row["name"] for row in result["solo"]], ["Game 11", "Game 12"])
+
+    def test_store_empty_name_does_not_block_other_apps(self):
+        self.account("1", {"11": 200, "22": 100})
+        empty = {"11": {"success": True, "data": {"name": " "}}}
+        valid = {"22": {"success": True, "data": {"name": "Valid"}}}
+        with (patch.object(steam, "urlopen", side_effect=[Response(row) for row in
+                                                        (empty, empty, valid, empty, empty)]) as fetch,
+              patch.object(steam.time, "sleep")):
+            for expected_queries in (2, 1):
+                result, totals = steam.read_steam_playtime(self.cache)
+                self.assertEqual(result["stats"]["networkQueries"], expected_queries)
+                self.assertFalse(result["stats"].get("storeUnavailable"))
+                self.assertEqual([row["name"] for row in result["solo"]], ["Valid"])
+                self.assertEqual(result["unnamed"]["appids"], ["11"])
+                self.assertEqual(totals["solo"], 300)
+        self.assertEqual(fetch.call_count, 5)
+        cache = json.loads(self.cache.read_bytes())
+        self.assertEqual(list(cache), ["22"])
 
     def test_name_resolution_precedence_cache_and_rate_limit(self):
         self.account("1", {"11": 120, "12": 120, "13": 120, "14": 120})
@@ -2779,20 +3247,23 @@ class SteamPlaytimeTests(unittest.TestCase):
     def test_session_end_refreshes_after_accounting_and_diagnostic(self):
         actions = Mock()
         engine = Mock()
-        engine.session = actions.session
+        engine.record_session = actions.record_session
+        engine.store.save = actions.save
+        engine.defer_commands = True
         engine.store.diagnostic = actions.diagnostic
-        actions.session.return_value = dict(session_id="test", start="start", end="end",
-                                            duration_s=120, day_key="day", action="tracked", reason="")
+        actions.record_session.return_value = dict(session_id="test", start="start", end="end",
+                                                   duration_s=120, day_key="day", action="tracked", reason="")
         now = app.now_jst()
         tracker = app.Tracker(engine, 30, on_session_ended=actions.refresh)
         tracker.end(app.Session("鸣潮", "test.exe", now, 0, now, 120))
         self.assertEqual([call[0] for call in actions.mock_calls],
-                         ["session", "diagnostic", "refresh"])
+                         ["record_session", "save", "diagnostic", "refresh"])
 
 
 def run():
     suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case)
-                               for case in (Acceptance, DoctorTests, PlaytimeTracking, SteamPlaytimeTests))
+                               for case in (Acceptance, DoctorTests, PlaytimeTracking, SteamPlaytimeTests,
+                                            WatcherIOTests))
     # CLI dispatch exercises main(), which otherwise imports the user's private path overrides.
     with tempfile.TemporaryDirectory() as folder, patch.object(app, "TERMINAL_DATA_DIR", Path(folder)):
         result = unittest.TextTestRunner(verbosity=0, resultclass=Results, stream=__import__("sys").stdout).run(suite)

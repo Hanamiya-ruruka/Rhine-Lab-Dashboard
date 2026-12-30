@@ -54,14 +54,16 @@ async function check(browser) {
   }
   await visit();
   assert.equal((await summary()).count,0);
+  assert.equal(await page.evaluate(async ()=>(await RhineLedger.list()).currency),null);
   await shot('empty');
   const sample = [
     ['2026-11-25','甲','氪金',648],['2026-11-25','甲','大小月卡/通行证',1050],
     ['2026-10-20','乙','本体买断',298],['2026-10-12','乙','DLC/扩展包',198],
     ['2025-12-12','丙','本体买断',268]
   ].map(([date,game,subType,amount],i)=>({id:'t'+i,date,game,subType,amount,category:i<2?'gacha':'buyout',tag:'测试'+i}));
-  disk={transactions:sample};
+  disk={transactions:sample,currency:'CNY'};
   await visit();
+  assert.equal(await page.evaluate(async ()=>(await RhineLedger.list()).currency),'CNY');
   const initial=await capture();
   assert.deepEqual(initial.metrics,['¥2,462','¥764','¥1,698']);
   assert.equal(initial.rungs.length,4);
@@ -134,6 +136,7 @@ async function check(browser) {
   await click('submit');
   await el('drawerBackdrop').waitFor({state:'hidden'});
   assert.equal(writes.length,2);
+  assert.equal(disk.currency,'CNY');
   assert.equal(writes[0].transactions[0].id,disk.transactions[0].id);
   assert.equal((await summary()).total,2485.45);
   assert.deepEqual(await page.evaluate(()=>feedback),['unconfirmed','B:0','record']);
@@ -145,6 +148,7 @@ async function check(browser) {
   assert.equal(await page.evaluate(()=>feedback.at(-1)),'record');
   await del.click();
   await page.waitForSelector('.led-delete.failed');
+  await assert.rejects(page.evaluate(()=>RhineLedger.flushPending()), /写入未确认/);
   assert.equal(await page.evaluate(()=>feedback.at(-1)),'unconfirmed');
   assert.ok(await el('panel').evaluate(panel=>panel.scrollWidth<=panel.clientWidth));
   assert.ok(await page.locator('.led-receipt span').first().evaluate(node=>node.scrollWidth<=node.clientWidth));
@@ -166,6 +170,8 @@ async function check(browser) {
   },game,'test-'+game),[game,amount]);
   fail=true;
   assert.equal((await add('写入失败',500)).saved,false);
+  await assert.rejects(page.evaluate(()=>RhineLedger.flushPending()), /写入未确认/);
+  await page.evaluate(()=>RhineLedger.flushPending());
   fail=false;
   const pair=await Promise.all([add('丁',0.1),add('戊',0.2)]);
   assert.ok(pair.every(res=>res.saved));
@@ -203,6 +209,16 @@ async function check(browser) {
   assert.equal((await summary()).total,2466.3);
   assert.ok(disk.assistantReceipts['助手']);
   console.log('PASS lost response, interleaved manual retry and assistant write');
+
+  disk.assistantReceipts=Object.fromEntries(Array.from({length:512},(_,i)=>['request_'+i,{sequence:i+1}]));
+  await visit();
+  assert.ok((await add('request_512',1)).saved);
+  assert.equal(Object.keys(disk.assistantReceipts).length,512);
+  assert.deepEqual(disk.retiredAssistantIds,['request_0']);
+  await visit();
+  assert.ok((await add('request_513',1)).saved);
+  assert.deepEqual(disk.retiredAssistantIds,['request_0','request_1']);
+  console.log('PASS retired ledger request IDs survive reload and subsequent writes');
 
   const today=(await page.evaluate(()=>RhineLedger.list())).today;
   disk={transactions:Array.from({length:22},(_,i)=>({...sample[0],id:'scroll'+i,date:today,amount:i+1}))};
@@ -346,7 +362,56 @@ async function check(browser) {
   assert.match(await active(),/data-group="12"/);
   console.log('PASS single day, multiple games, group scroll, keyboard and stream focus restoration');
 
+  disk={transactions:Array.from({length:12},(_,i)=>({...sample[0],id:'short'+i,amount:9999998.99}))};
+  await visit();
+  await page.locator('.game-item').first().click();
+  for (const [width,height] of [[1280,480],[900,434],[800,360],[568,320],[568,280],[360,320]]) {
+    await page.setViewportSize({width,height});
+    const sizes=await page.evaluate(()=>{
+      const rect=id=>document.querySelector(id).getBoundingClientRect();
+      return {
+        title:rect('#brandTitle').bottom, metrics:rect('#led-metrics').toJSON(),
+        index:rect('.led-index').toJSON(), side:rect('.led-side').toJSON(),
+        panel:rect('#led-panel').toJSON(), stream:rect('.led-stream').toJSON(),
+        add:rect('#led-openDrawerBtn').toJSON()
+      };
+    });
+    const layout=width+'×'+height+' '+JSON.stringify(sizes);
+    assert.ok(sizes.title<=sizes.metrics.top && sizes.metrics.bottom<=sizes.side.top,layout);
+    assert.ok(sizes.index.bottom<=sizes.stream.top && sizes.side.bottom<=sizes.stream.top,layout);
+    assert.ok(sizes.add.top>=sizes.stream.bottom && sizes.add.bottom<=height,layout);
+    await el('openDrawerBtn').click({trial:true});
+    await el('metrics').locator('button').last().click({trial:true});
+    assert.ok(sizes.panel.height>=44,layout);
+
+    await panel.evaluate(node=>node.scrollTop=0);
+    await panel.focus();
+    await page.keyboard.press('PageDown');
+    await page.waitForFunction(()=>document.querySelector('#led-panel').scrollTop>0);
+    await page.keyboard.press('End');
+    await page.waitForFunction(()=>{
+      const node=document.querySelector('#led-panel');
+      return node.scrollHeight-node.clientHeight-node.scrollTop<=1;
+    });
+    const lastDelete=panel.locator('.led-delete').last();
+    await lastDelete.focus();
+    await page.keyboard.press('Shift+Tab');
+    const lastEdit=panel.locator('.led-edit').last();
+    assert.ok(await lastEdit.evaluate(node=>{
+      const {x,y,width,height}=node.getBoundingClientRect();
+      return node===document.activeElement && node===document.elementFromPoint(x+width/2,y+height/2);
+    }),layout);
+    const close=el('close');
+    assert.ok(await close.evaluate(node=>node.getBoundingClientRect().bottom<=node.closest('#led-panel').getBoundingClientRect().top),layout);
+    await page.keyboard.press('Enter');
+    await el('entryForm').waitFor();
+    await page.keyboard.press('Escape');
+    assert.match(await active(),/data-edit="11"/);
+  }
+  console.log('PASS short and narrow ledger layouts, keyboard scrolling and edit focus');
+
   disk={transactions:Array.from({length:6},(_,i)=>({...sample[i%2?2:0],id:'long'+i,game:'长金额',amount:9999998.99}))};
+  await page.setViewportSize({width:1024,height:660});
   await visit();
   await page.mouse.move(4,4);
   for (const [width,height] of [[1024,660],[860,720],[390,844]]) {

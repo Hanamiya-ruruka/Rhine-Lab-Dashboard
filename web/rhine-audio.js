@@ -32,7 +32,9 @@
     return response;
   }
   function catalog() {
-    if (!manifest) manifest = read('voices.json').then(r => r.json()).catch(() => {
+    if (!manifest) manifest = read('voices.json').then(r => r.json()).then(data => ({
+      voices:data?.voices || {}, actions:data?.actions || {}, sfx:data?.sfx || {}
+    })).catch(() => {
       manifest = null;
       return null;
     });
@@ -72,6 +74,9 @@
     old.bus.gain.setValueAtTime(1,now);
     old.bus.gain.linearRampToValueAtTime(0, now + .012);
     for (const src of old.sources) src.stop(now + .012);
+    // The context clock can pause before onended runs when hidden to tray.
+    if (hostHidden || document.hidden || !old.sources.size) old.bus.disconnect();
+    else setTimeout(() => old.bus.disconnect(), 40);
     old.cancel?.();
   }
   function begin(kind) {
@@ -106,19 +111,20 @@
       if (options.power) {
         // Restore the assembly sound between the two opening lines.
         const from = start - offset;
-        gain.gain.setValueAtTime(.631,from+1.49);
-        gain.gain.linearRampToValueAtTime(1,from+1.56);
-        gain.gain.setValueAtTime(1,from+1.9);
-        gain.gain.linearRampToValueAtTime(.631,from+1.96);
-        gain.gain.setValueAtTime(.631,from+3.34);
-        gain.gain.linearRampToValueAtTime(1,from+3.47);
+        const cue = seconds => Math.max(t, from + seconds);
+        gain.gain.setValueAtTime(.631,cue(1.49));
+        gain.gain.linearRampToValueAtTime(1,cue(1.56));
+        gain.gain.setValueAtTime(1,cue(1.9));
+        gain.gain.linearRampToValueAtTime(.631,cue(1.96));
+        gain.gain.setValueAtTime(.631,cue(3.34));
+        gain.gain.linearRampToValueAtTime(1,cue(3.47));
       }
     }
     src.connect(gain);
     gain.connect(session.bus);
     session.sources.add(src);
     return new Promise(resolve => {
-      src.onended = () => { session.sources.delete(src); resolve(); };
+      src.onended = () => { session.sources.delete(src); src.disconnect(); gain.disconnect(); resolve(); };
       src.start(start, offset);
     });
   }
@@ -126,6 +132,7 @@
     return play(session, file, at, options).catch(() => {});
   }
   function pick(key, files) {
+    if (!Array.isArray(files) || !files.length) return null;
     const pool = files.length > 1 ? files.filter(f => f !== last.get(key)) : files;
     return pool[Math.floor(Math.random()*pool.length)];
   }
@@ -193,7 +200,7 @@
       const power = key === 'power';
       track(s,m.sfx[power ? 'power' : 'grant'],0,{origin,power,duck:power ? .14 : .26});
       const lines = power ? [['request',.105],['process',1.875]] : [['authorized',.165]];
-      for (const [line,at] of lines) track(s,m.voices[line][0],at,{origin,speech:true});
+      for (const [line,at] of lines) track(s,m.voices[line]?.[0],at,{origin,speech:true});
     });
   }
   function stopBootSounds() {
@@ -211,7 +218,7 @@
       const origin = s.origin;
       if (target === 'turbine') {
         track(s,m.sfx.intercept,0,{origin});
-        track(s,m.voices.denied[0],.414,{origin,speech:true});
+        track(s,m.voices.denied?.[0],.414,{origin,speech:true});
       } else if (target === 'dna') {
         track(s,m.sfx.ledger,0,{origin,duck:2.28});
       } else if (target === 'mobius') {
@@ -231,11 +238,11 @@
     // can be scheduled by an aborted hold.
     catalog().then(m => {
       if (!m || s !== current) return;
-      track(s,m.voices.processing[0],-.03,{origin});
+      track(s,m.voices.processing?.[0],-.03,{origin});
       track(s,m.sfx.impact,.457,{origin});
       track(s,m.sfx.locator,.702,{origin});
       for (const [key,at] of [['archive',1.726],['number',4.878],['zeroThree',6.104]]) {
-        track(s,m.voices[key][0],at,{origin,speech:true});
+        track(s,m.voices[key]?.[0],at,{origin,speech:true});
       }
     });
   }
@@ -267,6 +274,10 @@
     const token = click = {};
     const m = await catalog();
     if (!m || click !== token) return;
+    if (!m.sfx?.[key]) return;
+    if (ctx.state === 'suspended') {
+      try { await ctx.resume(); } catch { return; }
+    }
     const buf = await load(m.sfx[key]);
     if (!buf || click !== token || !enabled() || ctx.state !== 'running') return;
     const src = ctx.createBufferSource(), gain = ctx.createGain();
@@ -275,7 +286,7 @@
     gain.gain.value = volume;
     gain.connect(master);
     clicks.add(src);
-    src.onended = () => clicks.delete(src);
+    src.onended = () => { clicks.delete(src); src.disconnect(); gain.disconnect(); };
     src.start();
   }
   function silence() {
@@ -290,6 +301,7 @@
     else if (!root.hasAttribute('data-startup')) warm([],['uiClick','uiToggle']);
   }
   function setVolume(v) {
+    if (!Number.isFinite(v)) return;
     volume = Math.max(0,Math.min(1,v));
     if (master) master.gain.value = volume;
   }
@@ -301,7 +313,7 @@
   window.addEventListener('rhine:audio', e => setEnabled(e.detail?.on));
   document.addEventListener('visibilitychange', () => { if (document.hidden) silence(); });
   window.chrome?.webview?.addEventListener?.('message', event => {
-    if (event.data === 'rhine:hidden') { hostHidden = true; silence(); }
+    if (event.data === 'rhine:hidden') { hostHidden = true; silence(); ctx?.suspend().catch(()=>{}); }
     if (event.data === 'rhine:shown') hostHidden = false;
   });
   window.addEventListener('pagehide', silence);

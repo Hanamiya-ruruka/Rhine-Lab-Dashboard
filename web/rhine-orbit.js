@@ -63,7 +63,7 @@
     if (!tools.contains(e.target) || e.target.closest('.batch button')) tools.open = false;
   });
   document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || e.repeat || shell.hasAttribute('data-daily-off') ||
+    if (e.isComposing || e.keyCode===229 || e.key !== 'Escape' || e.repeat || shell.hasAttribute('data-daily-off') ||
         document.querySelector('dialog[open]')) return;
     if (tools.open) tools.open = false;
     else if (!specimenPanel.hidden) closeSpecimen();
@@ -402,8 +402,7 @@
   let dailyLogCache = [];
 
   function logToken() {
-    const seg = location.pathname.split('/').filter(Boolean);
-    return seg.length ? seg[0] : '';
+    return window.rhineWebToken || '';
   }
   async function logRequest(method, body) {
     const response = await fetch(LOG_API, {
@@ -416,7 +415,7 @@
     return result;
   }
   function loadLocalLog() {
-    try { return JSON.parse(localStorage.getItem(DAILY_LOG_KEY) || '[]'); } catch (e) { return []; }
+    try { const log = JSON.parse(localStorage.getItem(DAILY_LOG_KEY) || '[]'); return Array.isArray(log) ? log : []; } catch (e) { return []; }
   }
   function saveLocalLog(list) {
     try { localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(list.slice(-200))); } catch (e) {}
@@ -426,7 +425,7 @@
     const feed = document.getElementById('fakeTerminalFeed');
     if (!feed) return;
     const expanded = logButton.getAttribute('aria-expanded') === 'true';
-    const list = dailyLogCache.slice(expanded ? 0 : -2).reverse();
+    const list = dailyLogCache.filter(e => e && typeof e === 'object').slice(expanded ? 0 : -2).reverse();
     if (!list.length) {
       feed.innerHTML = '<div class="console-line"><span>'+uiText('IDLE · 勾选任意游戏的「日常」即写入日志')+'</span><span>STANDBY</span></div>';
       return;
@@ -434,7 +433,7 @@
     feed.innerHTML = list.map(e => {
       const done = e.act === '完成';
       const label = done ? (e.src === 'auto' ? uiText('自动完成') : uiText('日常完成')) : uiText('已撤销');
-      return `<div class="console-line"><span><b class="c-tag">[${e.time}]</b> ${e.code} ${escapeHtml(e.name)} · ${label}</span><span>${e.date}</span></div>`;
+      return `<div class="console-line"><span><b class="c-tag">[${escapeHtml(String(e.time ?? ""))}]</b> ${escapeHtml(String(e.code ?? ""))} ${escapeHtml(e.name)} · ${label}</span><span>${escapeHtml(String(e.date ?? ""))}</span></div>`;
     }).join('');
   }
 
@@ -980,7 +979,7 @@
         <button type="button" class="node-main-click" title="${uiText('查看与编辑档案')}">
           <span class="file-number">${codeStr}</span>
           <span class="file-info"><strong>${escapeHtml(gameName)}</strong>
-          <small><span class="weekly-state" title="${uiText('周常')}${weeklyChecked?uiText('已完成'):uiText('未完成')}">${uiText('周常')} <span>${weeklyChecked ? uiText('已完成') : uiText('未完成')}</span></span>　${uiText('月卡')} ${monthDays} ${uiText('天')}</small></span>
+          <small><span class="weekly-state" title="${uiText('周常')} ${weeklyChecked?uiText('已完成'):uiText('未完成')}">${uiText('周常')} <span>${weeklyChecked ? uiText('已完成') : uiText('未完成')}</span></span>　${uiText('月卡')} ${monthDays} ${uiText('天')}</small></span>
         </button>
         <button type="button" class="q-daily" aria-pressed="${dailyChecked}" title="${uiText('切换日常完成状态')}">${dailyChecked ? '<svg class="daily-tick" viewBox="0 0 14 12" aria-hidden="true"><path pathLength="1" d="M1 6L5 10L13 2"/></svg> '+uiText('已完成') : uiText('完成日常')}</button>
         <button type="button" class="q-launch" title="${uiText('启动游戏')}" aria-label="${uiText('启动游戏')}" ${canLaunch ? '' : 'disabled'}>▶</button>
@@ -1138,6 +1137,7 @@
       toggle.setAttribute('aria-expanded', String(!editor.hidden));
     }
     if (id) {
+      if (!gameById(selectedId)) return;
       if (id === 'specLineupEditor') {
         const game = gameById(selectedId);
         spec('specCurrentUp').value = game.currentUp;
@@ -1187,7 +1187,7 @@
       block.style.setProperty('--level', level + '%');
       block.querySelector('.spec-reading b').textContent = pulls + ' / ' + (total || '—');
       block.querySelector('.spec-reading small').textContent = (guaranteed ? uiText('大保底　') : '') +
-        (total ? pulls >= total ? uiText('目标达成') : RhineI18n.japanese ? `天井まであと${total-pulls}回` : uiText('还差 ') + (total-pulls) + uiText(' 抽') : uiText('设置目标'));
+        (total ? pulls >= total ? uiText('目标达成') : RhineI18n.japanese ? `天井まであと${total-pulls}回` : RhineI18n.english ? RhineI18n.count(total-pulls,'抽') : uiText('还差 ') + (total-pulls) + uiText(' 抽') : uiText('设置目标'));
       setValue(block.querySelector('.w-cur'), pulls);
       setValue(block.querySelector('.w-fix'), total);
       for (const button of block.querySelectorAll('[data-step]'))
@@ -1206,7 +1206,8 @@
     if (gameById(id)?.launchPath) launchGame(id);
   }
   specimenTitle.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); specimenTitle.blur(); }
+    if (event.isComposing || event.keyCode===229 || !gameById(selectedId)) return;
+    if (event.key === 'Enter') { event.preventDefault(); specimenTitle.blur(); }
     if (event.key === 'Escape') {
       event.stopPropagation();
       specimenTitle.textContent = gameById(selectedId).name;
@@ -1271,7 +1272,7 @@
     }
   });
   specimenBody.addEventListener('keydown', event => {
-    if (event.key !== 'Enter' || !event.target.matches('input')) return;
+    if (event.isComposing || event.keyCode===229 || event.key !== 'Enter' || !event.target.matches('input')) return;
     event.preventDefault();
     if (event.target.id === 'specEndDate') commitDate(false);
     else if (event.target.closest('#specLineupEditor')) spec('specSaveLineup').click();

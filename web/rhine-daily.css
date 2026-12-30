@@ -254,7 +254,7 @@ html:lang(en) #monthly + span {display:none}
   html:has(#rhine-shell[data-shared-stage]) {scrollbar-gutter:stable}
   body:has(#rhine-shell[data-form=mobius]),html:has(#rhine-shell[data-form=mobius]) {overflow:auto;height:auto}
   #rhine-shell[data-shared-stage] {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:auto;overflow:visible;gap:18px;padding:16px;width:100%}
-  #rhine-shell[data-shared-stage] > :is(.hud-tl,.hud-tr,.left-rail,.archive-inline,.hud-bl,.hud-br,#stageCenter) {
+  #rhine-shell[data-shared-stage] > :where(.hud-tl,.hud-tr,.left-rail,.archive-inline,.hud-bl,.hud-br,#stageCenter) {
     position:relative;inset:auto;width:100%;height:auto;order:0;min-width:0
   }
   #rhine-shell[data-shared-stage] > .hud-tr {grid-row:1;grid-column:2}
@@ -281,8 +281,9 @@ html:lang(en) #monthly + span {display:none}
   #rhine-shell[data-shared-stage] > #stageCenter {order:1;height:290px}
   #rhine-shell[data-shared-stage] > :is(.left-rail,.archive-inline,.hud-bl,.hud-br) {order:2!important}
   .hud-tr .clock-block {position:absolute;right:0;bottom:calc(100% + 84px)}
-  .hud-tr .clock-main .hm,.hud-tr .clock-side {display:none}
-  .hud-tr .clock-main {width:56px}
+  .hud-tr .clock-side {display:none}
+  .hud-tr .clock-main {width:136px;align-items:center;height:48px}
+  .hud-tr .clock-main .hm {font-size:28px}
   .hud-tl .brand-line-1 {font-size:9px;letter-spacing:0}
   .daily-tools .batch {grid-template-columns:1fr 1fr;right:auto;left:0}
   .hud-br .daily-tools {align-self:flex-start}

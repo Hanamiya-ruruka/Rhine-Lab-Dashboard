@@ -60,6 +60,7 @@
 .led-samples i {width:6px;height:26px;transform:skewY(-22deg);background:linear-gradient(115deg,#fff,#c9bbaa);border:1px solid #a0988980}
 .led-samples i.B {background:linear-gradient(115deg,#a9aca9,#494e4c);border-color:#5556}
 #led-panel {flex:1}
+#led-panel:focus-visible {outline:2px solid #ad5000;outline-offset:-2px}
 #led-axis {position:fixed;pointer-events:none;font:600 clamp(12px,.85vw,17px) var(--cjk)}
 #led-axis:not([style]) {visibility:hidden}
 #led-axis > * {position:absolute;white-space:nowrap;display:flex;gap:7px;align-items:center}
@@ -73,6 +74,8 @@
 #led-end {top:0;right:0;border-right:1px solid}
 #led-marks {position:fixed;inset:0;width:100%;height:100%;pointer-events:none;visibility:hidden;fill:#22221f;stroke:white;stroke-width:1.5}
 #led-marks path {stroke:#232320;stroke-width:2;filter:drop-shadow(1px 0 0 white)}
+#ui-ledger:has(#led-drawerBackdrop:not([hidden])),
+#ui-ledger[data-visible]:has(#led-toast.show,#led-probe:not([hidden])) {z-index:12}
 #ui-ledger:has(#led-drawerBackdrop:not([hidden])) #led-marks {display:none}
 @keyframes led-in {from{opacity:0;transform:translateX(12px)}}
 .led-analysis,.led-detail,.entry-drawer {animation:led-in .36s var(--ease)}
@@ -216,7 +219,7 @@
   #ui-ledger :is(.cat-tabs,.period-pills) button {font-size:11px}
 }
 @media(max-width:600px),(max-height:560px) {
-  #ui-ledger {--workspace-top:clamp(340px,46vh,460px)}
+  #ui-ledger {--workspace-top:min(clamp(340px,46vh,460px),max(140px,100dvh - 218px))}
   #ui-ledger .led-metrics {top:clamp(85px,15vh,132px)}
   #ui-ledger .led-index .led-heading,.led-samples {display:none}
   #ui-ledger .game-item {grid-template-columns:minmax(0,1fr)}
@@ -227,6 +230,35 @@
   #led-metrics b.long-amount {font-size:12px}
   #ui-ledger .led-line {grid-template-columns:1fr auto;gap:2px}
   #ui-ledger .led-line time {grid-column:1/-1}
+}
+@media (max-height:480px) {
+  #rhine-shell[data-form=dna] > :is(.hud-tl,.hud-tr) {pointer-events:none}
+  :where(#rhine-shell[data-form=dna]) > .hud-tr button {pointer-events:auto}
+  #ui-ledger {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-rows:auto minmax(0,1fr) auto auto;
+    gap:4px 16px;padding:80px var(--edge) 4px;
+  }
+  #ui-ledger .led-metrics {position:static;grid-area:1/1/2/-1;width:auto;transform:none}
+  #led-metrics button {gap:3px}
+  #ui-ledger :is(.led-side,.led-index) {position:static;grid-row:2;width:auto;overflow:auto}
+  #ui-ledger .led-index {grid-column:1}
+  #ui-ledger .led-side {grid-column:2;overscroll-behavior:contain;scrollbar-width:thin}
+  #ui-ledger:not([data-visible]) .led-side {translate:none}
+  #ui-ledger .led-stream {grid-area:3/1/4/-1;position:relative;inset:auto;width:auto;margin:0}
+  #ui-ledger .led-tools {position:static;grid-area:4/1}
+  #ui-ledger .led-tools button {padding-block:4px}
+  #ui-ledger :is(.cat-tabs,.period-pills) button {min-height:28px;height:28px}
+  /* Keep the action in the footer when the detail panel needs the full rail. */
+  #ui-ledger #led-openDrawerBtn {
+    position:absolute;right:var(--edge);bottom:4px;
+    width:min(220px,50% - var(--edge) - 8px);margin:0;
+  }
+  #ui-ledger #led-rows.expanded {max-height:clamp(32px,100dvh - 278px,90px)}
+  #ui-ledger #led-axis {display:none}
+  #ui-ledger #led-panel {flex:1 0 44px;scroll-padding-top:0}
+  #ui-ledger .led-detail-head {position:static}
+  #ui-ledger #led-drawerBackdrop {top:8px;bottom:8px}
 }
 @media(prefers-reduced-motion:reduce) {
   #ui-ledger *,#rhine-shell #brandTitle {animation:none!important;transition:none!important}
@@ -267,7 +299,7 @@
   align-items: center;
   justify-content: center;
   background: #060607;
-  border: 1px solid var(--line, var(--hairline));
+  border: var(--line);
   border-radius: 0;
   color: var(--mute);
   font-family: var(--mono);

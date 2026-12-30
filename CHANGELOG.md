@@ -1,5 +1,46 @@
 # Rhine Terminal 变更记录
 
+## v2.3.3 · 2026-12-31
+
+### 简体中文
+
+【代码脆弱性修复 建议更新】
+
+- 修复自动更新失败时可能无法正常回滚、陷入重复恢复循环的问题。完善试运行确认与回滚机制，确保后台进程退出后再替换程序文件。
+- 修复本地接口访问权限校验不完整的问题。加强请求来源与身份验证，限制外部页面导航及文件拖入。
+- 修复日常日志及账本中异常数据可能导致恶意脚本执行的问题。增加数据校验与安全转义。
+- 修复本地助手通信可能通过系统代理泄露访问凭据的问题。限制本地通信路径并禁用请求重定向。
+- 修复存档与后台计时服务并发读写时可能导致保存失败、记录重复处理的问题。完善文件读写重试及重复操作保护机制。
+- 修复系统时间回拨可能导致当日打卡记录被错误重置的问题。增加日期校验及异常时间保护。
+- 修复启动过程中可能永久停留在加载界面，以及助手通信异常导致程序无法正常退出的问题。增加超时处理与异常恢复机制。
+- 若干轻微bug修复
+
+### English
+
+**Security fixes · Update recommended**
+
+- Fixed a rollback failure that could leave the app in a recovery loop after an unsuccessful update. The updater now checks that the new version starts correctly and waits for background processes to exit before replacing files.
+- Strengthened origin and authentication checks for local APIs. The app now restricts navigation to external pages and blocks files dragged in from outside the app.
+- Fixed an issue that could allow malicious scripts to run when displaying malformed daily logs or ledger entries. The app now validates and escapes this data before displaying it.
+- Prevented local assistant requests from leaking credentials through system proxies. These requests now use a direct loopback connection and do not follow redirects.
+- Fixed save failures and duplicate processing when the app and background timer accessed files at the same time. Added retries for temporary file locks and checks to prevent duplicate operations.
+- Added date checks to prevent the app from resetting today’s check-ins when the system clock moves backward.
+- Added timeouts and recovery steps to prevent the app from getting stuck on the loading screen or failing to exit when communication with the assistant breaks down.
+- Fixed several minor bugs.
+
+### 日本語
+
+**【脆弱性を修正しました。アップデートを推奨します】**
+
+- 自動更新に失敗した際に、旧バージョンに戻せず復旧処理を繰り返すことがある問題を修正しました。新バージョンの起動確認と復旧処理を見直し、バックグラウンドプロセスの終了を待ってからファイルを置き換えるようにしました。
+- ローカル API のアクセス制御に不備があったため、リクエストの送信元の確認と認証を強化しました。外部ページへの移動を制限し、外部からのファイルのドロップを無効にしました。
+- 不正な形式のデイリーログや支出記録を表示する際に、悪意のあるスクリプトが実行されるおそれがある問題を修正しました。表示前にデータの検証とエスケープ処理を行います。
+- ローカルアシスタントの認証情報がシステムプロキシ経由で漏れるおそれがある問題を修正しました。端末内で直接通信し、リダイレクトを無効にしました。
+- アプリとバックグラウンドの計測サービスが同時にファイルにアクセスすると、保存に失敗したり、同じ記録を重複して処理したりする問題を修正しました。一時的なロック時の再試行と重複防止の処理を改善しました。
+- システム時刻を戻すと当日のチェックイン記録が誤ってリセットされることがあるため、日付の確認処理を追加しました。
+- 起動画面から先に進めなくなる問題と、アシスタントとの通信エラーでアプリを終了できなくなる問題を修正しました。タイムアウトとエラー発生時の復旧処理を追加しました。
+- 軽微な不具合を数件修正しました。
+
 ## v2.3.2 · 2026-12-30
 
 ### 简体中文

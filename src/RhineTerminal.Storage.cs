@@ -16,13 +16,15 @@ public partial class RhineTerminal
         "assistant-settings.json", "terminal.json", "playtime.json"
     };
     static readonly string[] WatchFiles = {
+        @"data\ledger-history.json", @"logs\events.jsonl.1", @"logs\events.jsonl.2",
         @"data\open-sessions.json", @"data\steam-names.json", @"logs\events.jsonl",
         @"logs\auto_daily.jsonl", @"data\runtime.json"
     };
     string ResolveDirectory()
     {
-        if (!File.Exists(Pointer)) return homeDir;
-        string path = File.ReadAllText(Pointer, utf8).Trim();
+        string raw = ReadOptionalSnapshotText(Pointer);
+        if (raw == null) return homeDir;
+        string path = raw.Trim();
         if (!Path.IsPathRooted(path) || !File.Exists(Path.Combine(path, "state.json")))
             throw new IOException(Ui("无法访问存档目录，请连接原磁盘后重试。\r\n") + path);
         return path;
@@ -38,19 +40,34 @@ public partial class RhineTerminal
         string from = Path.Combine(source, name), to = Path.Combine(target, name);
         if (!File.Exists(from)) return;
         Directory.CreateDirectory(Path.GetDirectoryName(to));
-        File.Copy(from, to, false);
-        if (Digest(from) != Digest(to)) throw new IOException(Ui("复制校验失败 ") + name);
+        // An interrupted copy must never leave a partial file that a retry
+        // would mistake for a newer local copy. Publish runtime.json last.
+        string staging = to + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try {
+            RetryFileAccess(() => { File.Copy(from, staging, true); return true; });
+            if (RetryFileAccess(() => Digest(from)) != RetryFileAccess(() => Digest(staging)))
+                throw new IOException(Ui("复制校验失败 ") + name);
+            RetryFileAccess(() => { File.Move(staging, to); return true; });
+        } finally {
+            try { File.Delete(staging); }
+            catch (IOException error) { Trace("COPY " + error.Message); }
+            catch (UnauthorizedAccessException error) { Trace("COPY " + error.Message); }
+        }
     }
     void EnsureWatcherArchive()
     {
         if (dataDir != homeDir || File.Exists(Path.Combine(dataDir, @"data\runtime.json"))) return;
         if (LegacyBusy()) throw new IOException(Ui("独立计时器仍在运行"));
+        MigrateWatcherFiles(LegacyWatcher, dataDir);
+    }
+    static void MigrateWatcherFiles(string source, string target)
+    {
         foreach (string file in WatchFiles)
         {
-            var existing = Path.Combine(dataDir, file);
-            var original = Path.Combine(LegacyWatcher, file);
-            if (File.Exists(existing) && File.Exists(original) && Digest(existing) == Digest(original)) continue;
-            CopyChecked(LegacyWatcher, dataDir, file);
+            var existing = Path.Combine(target, file);
+            // An interrupted migration may already have newer local logs and caches.
+            if (File.Exists(existing)) continue;
+            CopyChecked(source, target, file);
         }
     }
     static void ValidateArchive(string source)
@@ -95,20 +112,27 @@ public partial class RhineTerminal
         ValidateArchive(target);
         if (backup) WriteAtomic(Path.Combine(target, "backup.json"), Json().Serialize(manifest));
     }
+    static TerminalOptions ReadRestoredOptions(string source)
+    {
+        var path = Path.Combine(source, "terminal.json");
+        var restored = File.Exists(path) ? Json().Deserialize<TerminalOptions>(File.ReadAllText(path)) : new TerminalOptions();
+        if (restored == null) throw new InvalidDataException(Ui("终端设置无法读取"));
+        restored.watcher = false;
+        return restored;
+    }
     void CommitDirectoryChange()
     {
         if (pendingTarget == null) return;
         if (LegacyBusy() || LegacyStartup()) throw new IOException(Ui("请先接管独立计时器"));
         EnsureWatcherArchive();
         if (pendingSource != null) CheckBackup(pendingSource);
+        var restored = pendingSource == null ? null : ReadRestoredOptions(pendingSource);
         Snapshot(pendingSource ?? dataDir, pendingTarget, false);
         if (pendingSource != null)
         {
             // A backup cannot opt this machine into AI access or starting a service.
             WriteAtomic(Path.Combine(pendingTarget, "assistant-settings.json"), "{\"enabled\":false}");
             var path = Path.Combine(pendingTarget, "terminal.json");
-            var restored = File.Exists(path) ? Json().Deserialize<TerminalOptions>(File.ReadAllText(path)) : new TerminalOptions();
-            restored.watcher = false;
             WriteAtomic(path, Json().Serialize(restored));
         }
         WriteAtomic(Pointer, pendingTarget);
@@ -124,7 +148,7 @@ public partial class RhineTerminal
         string op = AssistantString(Json().Deserialize<Dictionary<string, object>>(body), "action");
         if (op == "open")
         {
-            Process.Start(new ProcessStartInfo { FileName = dataDir, UseShellExecute = true });
+            using (Process.Start(new ProcessStartInfo { FileName = dataDir, UseShellExecute = true })) { }
             return AssistantJson(new { message = Ui("已打开数据目录") });
         }
         if (op != "move" && op != "import" && op != "backup" && op != "export") throw new Exception(Ui("未知数据操作"));

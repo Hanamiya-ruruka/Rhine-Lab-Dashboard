@@ -1,17 +1,19 @@
 # 只编译，不启动（给验收用）
-param([string]$OutputDirectory)
+param([ValidateNotNullOrEmpty()][string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
 $projectDir = Split-Path -Parent $PSScriptRoot
 $srcDir = Join-Path $projectDir 'src'
 $libDir = Join-Path $projectDir 'build\lib'
-if (!$OutputDirectory) { $OutputDirectory = $projectDir }
+if (!$PSBoundParameters.ContainsKey('OutputDirectory')) { $OutputDirectory = $projectDir }
+elseif ([string]::IsNullOrWhiteSpace($OutputDirectory)) { throw 'OutputDirectory cannot be blank.' }
 [void][IO.Directory]::CreateDirectory($OutputDirectory)
 $exePath = Join-Path $OutputDirectory 'RhineTerminal.exe'
 $iconPath = Join-Path $projectDir 'web\app-win.ico'
-$csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$csc = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 
-$args = @(
-    '/nologo', '/target:winexe', '/platform:x64', '/optimize+',
+$compilerArgs = @(
+    '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001',
+    ('/resource:' + (Join-Path $projectDir 'build\release.pub') + ',release.pub'),
     ('/out:' + $exePath),
     ('/win32icon:' + $iconPath),
     '/reference:System.dll', '/reference:System.Core.dll', '/reference:System.Drawing.dll',
@@ -19,9 +21,9 @@ $args = @(
     ('/reference:' + (Join-Path $libDir 'Microsoft.Web.WebView2.Core.dll')),
     ('/reference:' + (Join-Path $libDir 'Microsoft.Web.WebView2.WinForms.dll'))
 )
-foreach ($f in (Get-ChildItem -Path $srcDir -Filter *.cs | Sort-Object Name)) { $args += $f.FullName }
+foreach ($f in (Get-ChildItem -Path $srcDir -Filter *.cs | Sort-Object Name)) { $compilerArgs += $f.FullName }
 
-& $csc $args
+& $csc $compilerArgs
 if ($LASTEXITCODE -ne 0) { Write-Host "COMPILE_FAILED $LASTEXITCODE"; exit 1 }
 
 foreach ($dll in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll')) {

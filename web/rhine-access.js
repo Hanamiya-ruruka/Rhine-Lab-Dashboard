@@ -14,7 +14,7 @@
   const root = document.documentElement;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const HOLD = 1800;
-  let hold, frame, abortTimer;
+  let hold, frame, abortTimer, deadline;
   slot.addEventListener('rhine-renderer-lost',()=>{ reset(); clock.hidden=true; });
   function available() {
     return !motif.flat && !document.hidden && !root.matches('[data-startup],[data-transition]') &&
@@ -36,6 +36,7 @@
     if (name === 'cut') window.RhineAudio?.commitAccess();
   }
   function reset() {
+    clearTimeout(deadline);
     cancelAnimationFrame(frame);
     if (hold && !hold.committed) window.RhineAudio?.cancelHold('turbine');
     const id = hold?.pointer;
@@ -51,7 +52,7 @@
     if (!hold || hold.committed) return;
     const hint = performance.now() - hold.start > 360;
     reset();
-    clock.dataset.abort = hint ? 'OVERRIDE ABORTED' : '长按 1.8 秒 · 时长档案';
+    clock.dataset.abort = hint ? 'OVERRIDE ABORTED' : uiText('长按 1.8 秒 · 时长档案');
     abortTimer = setTimeout(() => delete clock.dataset.abort, 850);
   }
   function draw() {
@@ -73,6 +74,7 @@
       finally { if (!target) cancel(); }
       if (!target) return;
       hold.committed = performance.now() - hold.start;
+      deadline = setTimeout(reset, 2500);
       stage('cut');
       freeze(false);
     } else {
@@ -140,8 +142,11 @@
   clock.addEventListener('keyup', e => { if (hold?.key === e.code) end(); });
   clock.addEventListener('blur', cancel);
   window.addEventListener('blur', cancel);
+  window.chrome?.webview?.addEventListener?.('message', event => {
+    if (event.data === 'rhine:hidden' && hold) reset();
+  });
   window.addEventListener('keydown', e => {
-    if (hold && !hold.committed && e.key === 'Escape') { e.stopPropagation(); cancel(); }
+    if (hold && !hold.committed && !e.isComposing && e.keyCode!==229 && e.key === 'Escape') { e.stopPropagation(); cancel(); }
   }, true);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) hold?.committed ? reset() : cancel();

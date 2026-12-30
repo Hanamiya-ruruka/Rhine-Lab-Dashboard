@@ -1825,14 +1825,14 @@ dialog::backdrop {
   /* 二级菜单：竖屏下居中且不超出 */
   .specimen-panel {
     position: fixed;
-    left: 14px !important;
+    left: 14px;
     right: 14px;
-    top: 50% !important;
+    top: 50%;
     bottom: auto;
     width: auto;
     max-height: 84vh;
     overflow: auto;
-    transform: translateY(-50%);
+    transform: none;
     margin: 0;
   }
 }
@@ -1862,7 +1862,7 @@ dialog::backdrop {
     border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
   }
   .orbit-node.is-filtered-out { display: none !important; }
-  .orbit-callout-svg { display: none !important; }   /* 绕环引线在竖屏无意义 */
+  .orbit-callout-svg { display: none; }   /* 竖屏游戏卡使用网格，隐藏环上引线 */
   .node-main-click { display: block; }
   .node-tag-top { display: flex; justify-content: space-between; gap: 8px; }
   .node-title { margin: 6px 0 4px; font-size: 15px; }

@@ -37,7 +37,7 @@ function revealArchiveCards(list, delay = 90) {
     turbine: document.getElementById('ui-timed'),
     dna: document.getElementById('ui-ledger'),
   };
-  const motif = window.RhineMotif;
+  const motif = window.RhineMotif ??= {};
   const dailyCards = document.getElementById('orbitNodes');
   window.addEventListener('rhine:boot-deploy', () => {
     updateVisibleClock();
@@ -117,11 +117,12 @@ function revealArchiveCards(list, delay = 90) {
     updateVisibleClock(form);
     if (form === 'turbine') {
       const back = document.getElementById('tel-rhine-return');
-      back.dataset.origin = outgoingForm;
+      back.dataset.origin = outgoingForm === 'dna' ? 'dna' : 'mobius';
       back.textContent = outgoingForm === 'dna' ? uiText('← 返回账本') : uiText('← 返回日常');
     }
     pages[form].inert = false;
     pages[form].setAttribute('data-visible', '');
+    pages[form].dispatchEvent(new Event('rhine-page-shown'));
     activeForm = form;
     if (form === 'mobius') revealArchiveCards(dailyCards);
     window.RhineAudio?.enter(form, outgoingForm, motif?.flat);
@@ -147,6 +148,7 @@ function revealArchiveCards(list, delay = 90) {
       outgoingForm = activeForm;
       pages[activeForm].inert = true;
       pages[activeForm].removeAttribute('data-visible');
+      pages[activeForm].dispatchEvent(new Event('rhine-page-hidden'));
     }
     const targetForm = slot.dataset.rhineTarget || '';
     window.RhineAudio?.transition(targetForm);
@@ -190,6 +192,7 @@ function revealArchiveCards(list, delay = 90) {
       window.RhineAudio?.transition(target);
       pages[form].inert = true;
       pages[form].removeAttribute('data-visible');
+      pages[form].dispatchEvent(new Event('rhine-page-hidden'));
       form = target;
       setDailyDormant(form!=='mobius');
       onRotation();
@@ -231,7 +234,7 @@ function revealArchiveCards(list, delay = 90) {
     saveWithFeedback(feedback);
   }
   if (state) restoreTracking();
-  else window.addEventListener('rhine:archive-ready', restoreTracking, {once:true});
+  else window.addEventListener('rhine:archive-ready', () => { restoreTracking(); renderAll(); }, {once:true});
   const trackCategoryOf = (id) => id.split(':')[0];
   const countTrackedIn = (category) =>
     [...trackedIds].filter((id) => trackCategoryOf(id) === category).length;
@@ -390,6 +393,7 @@ function revealArchiveCards(list, delay = 90) {
   byId('release').addEventListener('click',releaseGame);
   byId('showDetail').addEventListener('click',()=>openDetail(selectedGameId));
   document.addEventListener('keydown',event=>{
+    if (event.isComposing || event.keyCode===229) return;
     if (motif.flat && ['ArrowLeft','ArrowRight'].includes(event.key)) return;
     if (!selectedGameId || timed.inert || catalog.open || timed.querySelector('.modal-overlay.open') ||
         event.altKey || event.ctrlKey || event.metaKey || event.repeat || drag) return;
@@ -567,7 +571,7 @@ function revealArchiveCards(list, delay = 90) {
   });
 
   byId('rhine-return').addEventListener('click', () => {
-    const origin = byId('rhine-return').dataset.origin;
+    const origin = byId('rhine-return').dataset.origin === 'dna' ? 'dna' : 'mobius';
     motif?.rotate(origin);
   });
 
@@ -704,7 +708,7 @@ function revealArchiveCards(list, delay = 90) {
       else lockGame(detailGameId);
     });
     document.addEventListener('keydown', (e) => {
-      if (!timed.inert && e.key === 'Escape') {
+      if (!e.isComposing && e.keyCode!==229 && !timed.inert && e.key === 'Escape') {
         const modal = detailEl();
         if (modal && modal.classList.contains('open')) closeDetail();
       }
@@ -951,7 +955,7 @@ function revealArchiveCards(list, delay = 90) {
     if (event.target === trackingModal) closeTracking();
   });
   document.addEventListener('keydown', (event) => {
-    if (!timed.inert && event.key === 'Escape' && trackingModal.classList.contains('open')) closeTracking();
+    if (!event.isComposing && event.keyCode!==229 && !timed.inert && event.key === 'Escape' && trackingModal.classList.contains('open')) closeTracking();
   });
   trackingSearch.addEventListener('input', () => {
     trackingList.scrollTop = 0;
@@ -1015,7 +1019,7 @@ function revealArchiveCards(list, delay = 90) {
     set('detailSource', game.source === 'STEAM_RECORD' ? uiText('Steam 累计') : uiText('本地进程计时'));
     set('detailSessions', Number.isFinite(game.sessions) ? `${RhineI18n.count(game.sessions,'场')}` : uiText('无逐场记录'));
     const last = game.activity?.lastEnd || game.last;
-    set('detailLast', last ? String(last).slice(0, 16).replace('T', ' ') : '—');
+    set('detailLast', Number.isFinite(Date.parse(last)) ? new Date(Date.parse(last)+32400000).toISOString().slice(0,16).replace('T',' ') : '—');
     set('lastDuration', game.activity ? uiText('单场 ')+activityTime(game.activity.last) : '');
     set('knownSessions', game.activity?.partial ? uiText('可查 ')+RhineI18n.count(game.activity.sessions,'场') : '');
     set('detailAppid', game.appid ? `APP ${game.appid}` : '—');
@@ -1100,18 +1104,17 @@ function revealArchiveCards(list, delay = 90) {
   renderAll();
   renderLogs();
   // 首屏只装好界面，真正的数据抓取等第一次切到时长页再做，避免和日常页抢线程
-  let timedHydrated = false;
-  function hydrateTimed() {
-    if (timedHydrated) return;
-    timedHydrated = true;
+  let refreshTimer;
+  function updateTimedRefresh() {
+    clearInterval(refreshTimer);
+    if (document.hidden || timed.inert || !timed.hasAttribute('data-visible')) return;
     syncPlaytime();
-    // 桌面宿主从当前数据目录提供快照，浏览器预览沿用静态文件。
-    setInterval(() => { if (!document.hidden) syncPlaytime(); }, 60000);
+    refreshTimer = setInterval(syncPlaytime, 60000);
   }
-  if (document.getElementById('ui-timed').hasAttribute('data-visible')) hydrateTimed();
-  new MutationObserver(() => {
-    if (document.getElementById('ui-timed').hasAttribute('data-visible')) hydrateTimed();
-  }).observe(document.getElementById('ui-timed'), { attributes: true, attributeFilter: ['data-visible'] });
+  timed.addEventListener('rhine-page-shown', updateTimedRefresh);
+  timed.addEventListener('rhine-page-hidden', updateTimedRefresh);
+  document.addEventListener('visibilitychange', updateTimedRefresh);
+  updateTimedRefresh();
 })();
 
 // Hosted transactions retain the existing ledger format. File previews use sample data.
@@ -1160,12 +1163,25 @@ function revealArchiveCards(list, delay = 90) {
     return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
   }
 
-  const LEDGER_API = '/api/ledger';
+  // Ignore object property order when verifying an acknowledged snapshot.
+  function sameSnapshot(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a)!==Array.isArray(b)) return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b,k) && sameSnapshot(a[k],b[k]));
+  }
+
+  function ledgerRequest(options = {}) {
+    return fetch('api/ledger', {
+      cache:'no-store', signal:AbortSignal.timeout(10000), ...options,
+      headers:{...options.headers, 'X-Desktop-Token':window.rhineWebToken || ''}
+    });
+  }
 
   // Only the standalone preview starts with demonstration records.
   async function loadLedger() {
     if (!DESKTOP) return;
-    const response = await fetch(LEDGER_API, { cache: 'no-store' });
+    const response = await ledgerRequest();
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const payload = await response.json();
     if (payload.status === 'missing' && payload.ledger === null) {
@@ -1174,10 +1190,13 @@ function revealArchiveCards(list, delay = 90) {
     }
     const list = payload.ledger?.transactions;
     if (!Array.isArray(list) || !list.every(tx => tx && typeof tx.game === 'string' &&
-        typeof tx.tag === 'string' && typeof tx.date === 'string' && Number.isFinite(tx.amount))) {
+        typeof tx.tag === 'string' && isValidDateStamp(tx.date) && Number.isFinite(tx.amount) && tx.amount > 0 &&
+        tx.id != null && String(tx.id).trim())) {
       throw new Error(uiText('账本格式或宿主版本不兼容'));
     }
-    assistantLedgerReceipts = Object.assign(Object.create(null), payload.ledger.assistantReceipts);
+    const currency = payload.ledger.currency;
+    ledgerCurrency = typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? currency : null;
+    assistantLedgerReceipts = assistantReceiptState(payload.ledger);
     transactions = list.map(tx => tx.subType === '抽卡/十连充值' ? { ...tx, subType: '氪金' } : tx);
   }
 
@@ -1199,7 +1218,7 @@ function revealArchiveCards(list, delay = 90) {
     deleting.set(txId, 'pending');
     paintDelete(button);
     try {
-      await persistLedger(list => list.filter(tx => tx.id !== txId));
+      await persistLedger(list => list.filter(tx => tx.id !== txId), null, 'delete:'+txId);
     } catch {
       announce?.('unconfirmed');
       deleting.set(txId, 'failed');
@@ -1259,21 +1278,23 @@ function revealArchiveCards(list, delay = 90) {
   }, true);
 
   let ledgerSaveQueue = Promise.resolve();
-  let assistantLedgerReceipts = Object.create(null);
+  const unconfirmedWrites = new Set();
+  let assistantLedgerReceipts = assistantReceiptState({});
+  let ledgerCurrency = null;
 
   async function writeLedger(next, receipts) {
-    const body = JSON.stringify({transactions:next, assistantReceipts:receipts, savedAt:new Date().toISOString()});
+    const body = JSON.stringify({transactions:next, currency:ledgerCurrency, ...receipts, savedAt:new Date().toISOString()});
     let response;
     try {
-      response = await fetch(LEDGER_API, {
+      response = await ledgerRequest({
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
       });
       if (response.ok && (await response.json()).ok === true) return;
     } catch {
       // A lost response can follow a successful atomic replace. Verify the exact
       // snapshot before reporting a failure or starting another queued write.
-      const check = await fetch(LEDGER_API, {cache:'no-store'});
-      if (check.ok && JSON.stringify((await check.json()).ledger) === body) return;
+      const check = await ledgerRequest();
+      if (check.ok && sameSnapshot((await check.json()).ledger, JSON.parse(body))) return;
       throw new Error(uiText('未收到保存确认'));
     }
     throw new Error(response.ok ? uiText('未收到保存确认') : 'HTTP ' + response.status);
@@ -1281,19 +1302,24 @@ function revealArchiveCards(list, delay = 90) {
 
   // Build each write from the last acknowledged version, including assistant receipts.
   // A failed operation never leaks into the next queued snapshot.
-  function persistLedger(change, receipt) {
+  function persistLedger(change, receipt, operation) {
     const job = ledgerSaveQueue.catch(() => {}).then(async () => {
       const next = change(transactions);
-      const receipts = Object.assign(Object.create(null), assistantLedgerReceipts, receipt);
+      const receipts = assistantReceiptState(assistantLedgerReceipts, receipt);
       if (DESKTOP) await writeLedger(next, receipts);
       transactions = next;
       assistantLedgerReceipts = receipts;
     });
-    ledgerSaveQueue = job;
+    // Keep the queue drainable. An unrelated success must not hide a
+    // rejected delete or assistant write from a subsequent close or backup.
+    ledgerSaveQueue = job.then(
+      () => { if (operation) unconfirmedWrites.delete(operation); },
+      () => { if (operation) unconfirmedWrites.add(operation); }
+    );
     return job;
   }
 
-  function saveTransaction(tx, receipt, original) {
+  function saveTransaction(tx, receipt, original, operation) {
     return persistLedger(list => {
       if (original && !list.includes(original)) throw new Error(uiText('原流水已变更'));
       if (original && tx.date===original.date) return list.map(item=>item===original?tx:item);
@@ -1301,7 +1327,7 @@ function revealArchiveCards(list, delay = 90) {
       const idx = next.findIndex(item => item.date < tx.date);
       next.splice(idx < 0 ? next.length : idx, 0, tx);
       return next;
-    }, receipt);
+    }, receipt, operation);
   }
 
   let transactions = DESKTOP ? [] : [...INITIAL_TRANSACTIONS];
@@ -1495,7 +1521,7 @@ function revealArchiveCards(list, delay = 90) {
         <div class="led-detail-head">${keyLabel(bucketKey)}　${RhineI18n.count(list.length,'笔')}<button id="led-close">${uiText('归位 ×')}</button></div>
         <div class="led-bucket-date">${bucketDates(bucketKey)}<br>${esc(bucketType(list))} · ${uiText('小计')}</div>
         <div class="led-total">${money(sum(list))}</div>
-        ${list.map(t=>`<button class="led-receipt" data-row="${rows.indexOf(t)}"><time>${t.date}</time><b>${money(t.amount)}</b><span>${esc(t.game)} · ${esc(uiText(t.subType))} · ${esc(t.tag)}</span></button>`).join('')}</div>`;
+        ${list.map(t=>`<button class="led-receipt" data-row="${rows.indexOf(t)}"><time>${esc(t.date)}</time><b>${money(t.amount)}</b><span>${esc(t.game)} · ${esc(uiText(t.subType))} · ${esc(t.tag)}</span></button>`).join('')}</div>`;
     } else if (selected) {
       const list=rows.filter(t=>t.game===selected);
       panel.innerHTML=`<div class="led-detail">
@@ -1503,7 +1529,7 @@ function revealArchiveCards(list, delay = 90) {
         <h2>${esc(selected)}</h2><div class="led-total">${money(sum(list))}</div>
         <button class="led-add" id="led-otherGame">${uiText('＋ 其他游戏')}</button>
         ${rows.map((t,i)=>t.game!==selected?'':`<div class="led-record"><button class="led-receipt" data-row="${i}" aria-pressed="${pinned===t.id}">
-          <time>${t.date} · ${keyLabel(indexKey(t))}</time><b>${money(t.amount)}</b><span>${esc(uiText(t.subType))} · ${esc(t.tag)}</span>
+          <time>${esc(t.date)} · ${keyLabel(indexKey(t))}</time><b>${money(t.amount)}</b><span>${esc(uiText(t.subType))} · ${esc(t.tag)}</span>
           </button><div class="led-actions"><button class="led-edit" data-edit="${i}">${uiText('更正')}</button><button class="led-delete" data-txid="${esc(String(t.id))}" aria-label="${uiText('删除这笔支出')}">×</button></div></div>`).join('')}</div>`;
       bindDeleteButtons(panel);
     } else {
@@ -1835,10 +1861,11 @@ function revealArchiveCards(list, delay = 90) {
       }
     });
     document.addEventListener('keydown',e=>{
-      if (ledger.inert||e.key!=='Escape') return;
+      if (e.isComposing || e.keyCode===229 || ledger.inert || e.key!=='Escape' ||
+          e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || document.querySelector('dialog[open]')) return;
       if (!drawer.hidden) closeDrawer();
       else if (expanded) {expanded=false;renderStream();}
-      else goBack();
+      else if (selected || currentBucket()) goBack();
     });
     form.addEventListener('input',e=>{
       if (e.target.name==='subType') renderTags();
@@ -1905,12 +1932,18 @@ function revealArchiveCards(list, delay = 90) {
         let pending;
         do {
           pending = ledgerSaveQueue;
-          await pending.catch(() => {});
+          await pending;
         } while (pending !== ledgerSaveQueue);
-        if (entry?.state==='failed') throw new Error('账本有未保存的输入，请重试或取消');
+        if (entry?.state==='failed') throw new Error(uiText('账本有未保存的输入，请重试或取消'));
+        if (unconfirmedWrites.size) {
+          // Failed operations never entered the committed snapshot. Report them
+          // once at the boundary without turning a rollback into a permanent lock.
+          unconfirmedWrites.clear();
+          throw new Error(uiText('账本写入未确认，请核对记录后重试'));
+        }
       },
       async list(opts = {}) {
-        if (!await ensureHydrated()) return {ok:false, code:'ledger_read_failed', message:'账本读取失败，请重试'};
+        if (!await ensureHydrated()) return {ok:false, code:'ledger_read_failed', message:uiText('账本读取失败，请重试')};
         const period = ['month', 'quarter', 'year', 'all'].includes(opts.period) ? opts.period : 'all';
         const gameFilter = typeof opts.game === 'string' ? opts.game.trim() : '';
         const limit = Number.isInteger(opts.limit) && opts.limit >= 1 && opts.limit <= 500 ? opts.limit : 50;
@@ -1953,7 +1986,7 @@ function revealArchiveCards(list, delay = 90) {
           period,
           game: gameFilter || null,
           today: todayStamp(),
-          currency: 'JPY',
+          currency: ledgerCurrency,
           summary: {
             total,
             buyoutTotal,
@@ -1969,7 +2002,7 @@ function revealArchiveCards(list, delay = 90) {
       },
 
       async add(entry = {}, requestId, signature) {
-        if (!await ensureHydrated()) return {ok:false, code:'ledger_read_failed', message:'账本读取失败，请重试'};
+        if (!await ensureHydrated()) return {ok:false, code:'ledger_read_failed', message:uiText('账本读取失败，请重试')};
         const game = typeof entry.game === 'string' ? entry.game.trim() : '';
         const subType = typeof entry.subType === 'string' ? entry.subType.trim() : '';
         const tag = typeof entry.tag === 'string' ? entry.tag.trim() : '';
@@ -1977,19 +2010,19 @@ function revealArchiveCards(list, delay = 90) {
         const rawDate = typeof entry.date === 'string' ? entry.date.trim() : '';
 
         if (!game || game.length > 64) {
-          return { ok: false, code: 'invalid_arguments', message: '请提供有效的游戏名称（1到64个字符）' };
+          return { ok: false, code: 'invalid_arguments', message:uiText('请提供有效的游戏名称（1到64个字符）') };
         }
         if (!Object.prototype.hasOwnProperty.call(SUB_TYPE_CATEGORY, subType)) {
-          return { ok: false, code: 'invalid_arguments', message: '消费类别必须为：氪金、大小月卡/通行证、本体买断 或 DLC/扩展包' };
+          return { ok: false, code: 'invalid_arguments', message:uiText('消费类别必须为：氪金、大小月卡/通行证、本体买断 或 DLC/扩展包') };
         }
         if (!tag || tag.length > 120) {
-          return { ok: false, code: 'invalid_arguments', message: '请提供有效的消费内容（1到120个字符）' };
+          return { ok: false, code: 'invalid_arguments', message:uiText('请提供有效的消费内容（1到120个字符）') };
         }
         if (!Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > 9999999 || Math.round(rawAmount * 100) !== Math.round(rawAmount * 10000) / 100) {
-          return { ok: false, code: 'invalid_arguments', message: '金额必须为大于0且最多两位小数的有效数字' };
+          return { ok: false, code: 'invalid_arguments', message:uiText('金额必须为大于0且最多两位小数的有效数字') };
         }
         if (rawDate && !isValidDateStamp(rawDate)) {
-          return { ok: false, code: 'invalid_arguments', message: '消费日期必须为有效的YYYY-MM-DD日期' };
+          return { ok: false, code: 'invalid_arguments', message:uiText('消费日期必须为有效的YYYY-MM-DD日期') };
         }
 
         const category = SUB_TYPE_CATEGORY[subType];
@@ -2008,13 +2041,13 @@ function revealArchiveCards(list, delay = 90) {
           ok: true,
           applied: true,
           saved: true,
-          message: `已记录「${tx.game}」${tx.subType} ¥${tx.amount}（${tx.tag}，${tx.date}）`,
+          message: `${uiText("已记录")}「${tx.game}」${uiText(tx.subType)} ¥${tx.amount}（${tx.tag}，${tx.date}）`,
           transaction: tx,
         };
         const receipt = requestId && signature ? {[requestId]:{signature, result:success}} : null;
         const announce = ledger.hasAttribute('data-visible') ? window.RhineAudio?.receipt() : null;
         try {
-          await saveTransaction(tx, receipt);
+          await saveTransaction(tx, receipt, null, 'assistant:'+(requestId || tx.id));
         } catch (error) {
           if (ledger.hasAttribute('data-visible')) announce?.('unconfirmed');
           showToast(uiText('助手记账未确认')+' · '+tx.game+' '+money(tx.amount));
@@ -2023,7 +2056,7 @@ function revealArchiveCards(list, delay = 90) {
             code: 'save_failed',
             applied: false,
             saved: false,
-            message: '账本保存未确认：' + error.message + '。请先核对存档，避免重复记账',
+            message: uiText('账本写入未确认，请核对记录后重试') + ' · ' + error.message,
             transaction: tx,
           };
         }

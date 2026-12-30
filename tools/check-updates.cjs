@@ -7,6 +7,7 @@ async function check(browser, lang) {
   const page = await browser.newPage({viewport:{width:1024,height:670}, reducedMotion:'reduce'});
   page.setDefaultTimeout(8000);
   const actions = [], errors = [];
+  let initialReads = 0;
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(language => {
     localStorage.setItem('rhine.ui.language', language);
@@ -23,6 +24,8 @@ async function check(browser, lang) {
     if (url.hostname !== 'app.local') return route.abort();
     if (url.pathname === '/api/updates') {
       const action = req.postDataJSON()?.action;
+      if (!action && lang === 'en' && ++initialReads <= 2)
+        return route.fulfill({status:500,json:{error:'cache locked'}});
       if (action) actions.push(action);
       if (action === 'auto') Object.assign(state, {delivery:'idle',latest:'2.4.0',notes:'计时诊断 <b>test</b>',available:true,unseen:true,checkedAt:Date.now(),next:86400000});
       if (action === 'download') Object.assign(state,{delivery:'downloading',progress:42});
@@ -43,6 +46,10 @@ async function check(browser, lang) {
   await page.clock.install();
   await page.goto('https://app.local/index.html?noboot');
   await page.waitForSelector('#updateSection:not([hidden])',{state:'attached'});
+  if (lang === 'en') {
+    assert.equal(initialReads,3);
+    assert.deepEqual(actions,[], 'retry only the status GET until preferences load');
+  }
   await page.evaluate(() => hostMessage('rhine:hidden'));
   await page.clock.fastForward(15100);
   await page.waitForSelector('#settingsButton.has-update',{state:'attached'});

@@ -10,6 +10,7 @@ internal static class Portable
 {
     internal const string List = "portable.files";
     internal const string Pending = ".rhine-pending";
+    internal const string DownloadJob = "download";
     internal const string Helper = "RhineUpdater.exe";
     internal const string Host = "RhineTerminal.exe";
     internal static string Job(string root, string id)
@@ -53,9 +54,15 @@ internal static class Portable
             if (!names.Contains(file)) throw new InvalidDataException("Incomplete package");
         return names;
     }
+    internal static Version ParseTag(string tag)
+    {
+        if (!Regex.IsMatch(tag ?? "", @"\Av[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z")) return null;
+        var version = new Version(tag.Substring(1));
+        return "v" + version.ToString(3) == tag ? version : null;
+    }
     internal static string Name(string tag)
     {
-        if (!Regex.IsMatch(tag, @"\Av[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z")) throw new InvalidDataException();
+        if (ParseTag(tag) == null) throw new InvalidDataException();
         return "Rhine-Lab-Dashboard-" + tag + "-win-x64.zip";
     }
     internal static void Verify(string job, string tag)
@@ -111,9 +118,57 @@ internal static class Portable
         }
         Verify(job, tag);
     }
-    internal static void DiscardDownload(string job, string tag)
+    internal static bool CleanJob(string root, string id)
     {
-        foreach (var suffix in new[]{"",".sig",".sha256"})
-            try { File.Delete(Safe(job,Name(tag) + suffix)); } catch (IOException) {} catch (UnauthorizedAccessException) {}
+        try {
+            string job = Job(root, id);
+            if (!Directory.Exists(job)) return true;
+            if (File.Exists(Safe(root, Pending))) return false;
+            string marker = Safe(job, "cleanup");
+            File.WriteAllText(marker, "");
+            foreach (var subdir in new[]{"stage","backup"}) {
+                string path = Safe(job, subdir);
+                if (Directory.Exists(path)) CleanTree(path, "");
+            }
+            CleanTree(job, null);
+            File.Delete(marker);
+            Directory.Delete(job);
+            return true;
+        } catch (IOException) {} catch (UnauthorizedAccessException) {} catch (InvalidDataException) {}
+        return false;
+    }
+    internal static bool IsDiscardableJob(string root, string id)
+    {
+        string job = Job(root, id);
+        if (File.Exists(Safe(job, "cleanup")) || File.Exists(Safe(job, DownloadJob))) return true;
+
+        // Previous hosts did not mark downloads. Reclaim only a directory that
+        // contains release assets for one canonical tag and no other entries.
+        string tag = null;
+        foreach (string entry in Directory.GetFileSystemEntries(job)) {
+            string name = Path.GetFileName(entry);
+            var match = Regex.Match(name, @"\ARhine-Lab-Dashboard-(v[0-9.]+)-win-x64\.zip(\.sig|\.sha256)?\z");
+            if (!match.Success || !File.Exists(Safe(job, name))) return false;
+            string assetTag = match.Groups[1].Value;
+            if (ParseTag(assetTag) == null || (tag != null && tag != assetTag)) return false;
+            tag = assetTag;
+        }
+        return tag != null;
+    }
+    static void CleanTree(string path, string prefix)
+    {
+        foreach (string entry in Directory.GetFileSystemEntries(path)) {
+            string name = Path.GetFileName(entry);
+            string target = Safe(path, name);
+            if (prefix != null) {
+                if (Directory.Exists(target)) CleanTree(target, prefix + name + "/");
+                else {
+                    Allow(prefix + name);
+                    File.Delete(target);
+                }
+            } else if (name == DownloadJob || Regex.IsMatch(name, @"\A(ready|abort|added|originals|pending|[a-f0-9]{32}(\.exe)?|Rhine-Lab-Dashboard-v[0-9.]+-win-x64\.zip(\.sig|\.sha256)?)\z"))
+                File.Delete(target);
+        }
+        if (prefix != null) Directory.Delete(path);
     }
 }

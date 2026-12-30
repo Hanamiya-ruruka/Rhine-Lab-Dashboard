@@ -14,7 +14,8 @@
     controls:[5.47,5.82], console:[5.57,5.97]
   };
   const bootStyle=(key,value)=>root.style.setProperty('--boot-'+key,value);
-  let ready = false, failed = false, finished = false, skipped = reduce.matches;
+  let scriptsReady = false, ready = false, failed = false, finished = false, skipped = reduce.matches;
+  let watchdog;
   let start, grant, frame, timer, phase = '', sound = '';
   const css = (key,value) => screen.style.setProperty('--'+key,value);
   const blend = (t,a,b) => {
@@ -37,8 +38,9 @@
   }
   const resize = new ResizeObserver(align);
   function finish() {
-    if (finished) return;
+    if (finished || !scriptsReady) return;
     finished=true;
+    clearTimeout(watchdog);
     clearTimeout(timer);
     cancelAnimationFrame(frame);
     resize.disconnect();
@@ -60,10 +62,23 @@
     root.removeAttribute('data-boot-cut');
   }
   function waitForArchive() {
+    if (watchdog) return;
     label('waiting','ARCHIVE / LOCAL');
     screen.querySelector('.boot-power').style.opacity=0;
     css('dial',0);css('chrome',1);css('access',1);
-    byId('boot-status').textContent='正在读取本地档案';
+    byId('boot-status').textContent=uiText('正在读取本地档案');
+    watchdog ??= setTimeout(()=>{
+      if (finished || ready || failed) return;
+      const lang = root.lang.split('-')[0];
+      byId('boot-status').textContent=({en:'Archive timed out',ja:'読み込みがタイムアウトしました'})[lang] || '档案读取超时';
+      const retry = document.createElement('button');
+      retry.type='button';
+      retry.textContent=({en:'Reload',ja:'再読み込み'})[lang] || '重新加载';
+      retry.style.pointerEvents='auto';
+      retry.onclick=e=>{ e.stopPropagation(); location.reload(); };
+      byId('boot-desc').replaceChildren(retry);
+      retry.focus();
+    }, 20000);
     byId('boot-desc').textContent='PERSONAL TERMINAL / 01';
     bootStyle('brand',1);
     bootStyle('model',1);
@@ -153,9 +168,15 @@
   window.addEventListener('keydown',escape,true);
   reduce.addEventListener('change',preference);
   document.addEventListener('DOMContentLoaded',async()=>{
-    if (finished) return;
+    scriptsReady=true;
+    if (failed) {finish();return;}
     if (skipped) {skip();return;}
     resize.observe(slot);align();
+    // Keep the visual clock independent of a slow preference response.
+    if (window.rhinePrefsReady) {
+      await Promise.race([window.rhinePrefsReady, new Promise(resolve=>setTimeout(resolve,200))]);
+    }
+    if (finished || skipped) return;
     if (root.dataset.audio==='on') {
       try {
         await Promise.race([window.RhineAudio.prepareStartup(), new Promise(resolve=>setTimeout(resolve,150))]);

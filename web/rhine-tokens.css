@@ -1,5 +1,5 @@
 /* 莱茵生命风 UI —— 权威变量块（rhine-lab-ui-v3） */
-.rhine-ui {
+:root, .rhine-ui {
   --denied: 0;
 
   --orange: #ff7b00;
@@ -96,7 +96,7 @@
   border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
 }
 
-html:lang(ja) {
+html:lang(ja), html:lang(ja) .rhine-ui {
   --cjk: "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif;
   --display: "Montserrat", var(--cjk);
 }

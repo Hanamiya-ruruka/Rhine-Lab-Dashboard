@@ -62,7 +62,7 @@ function setupGameEditor(dialog, setBusy) {
       <div class="config-section"><b>${uiText('进程与计时')}</b><span>WATCHER</span></div>
       <div class="watch-rule">
         <label>${uiText('游戏进程名')}<input class="process-name" type="text" placeholder="${uiText('内置规则或 Game.exe')}" maxlength="255"></label>
-        <label>${uiText('计时规则')}<select class="watch-mode"><option value="auto">${uiText('计时并打卡')}</option><option value="time">${uiText('仅计时')}</option><option value="off">${uiText('关闭')}</option></select></label>
+        <label>${uiText('计时规则')}<select class="watch-mode"><option value="auto">${uiText('计时并打卡')}</option><option value="time">${uiText('仅计时')}</option><option value="off">${uiText('关闭计时')}</option></select></label>
         <label>${uiText('打卡阈值（秒）')}<input class="daily-seconds" type="number" min="1" max="86400" step="1"></label>
       </div>
       <div class="rule-tail"><span>${uiText('进程名留空沿用内置规则。')}<br>${uiText('计时器下次启动时读取新规则。')}</span>
@@ -81,7 +81,7 @@ function setupGameEditor(dialog, setBusy) {
       game.processName = exe.value.trim();
       game.watchMode = mode.value;
       seconds.disabled = mode.value!=='auto';
-      if (seconds.disabled && (!seconds.value || !seconds.validity.valid)) seconds.value = '120';
+      if (seconds.disabled && (!Number.isInteger(Number(seconds.value)) || Number(seconds.value)<1 || Number(seconds.value)>86400)) seconds.value = '120';
       game.dailySeconds = seconds.value ? Number(seconds.value) : null;
       const btn = list.children[index];
       btn.title = game.name;
@@ -93,7 +93,7 @@ function setupGameEditor(dialog, setBusy) {
     editor.querySelector('.browse').onclick = async()=>{
       if (!DESKTOP) return notify(uiText('浏览程序需要桌面版，请手动填写路径。'));
       setBusy(true);
-      status.textContent='正在选择程序…';
+      status.textContent=uiText('正在选择程序…');
       try {
         const result=await api('browse',{});
         if (result.path) { path.value=result.path; update(); }
@@ -130,9 +130,11 @@ function setupGameEditor(dialog, setBusy) {
     for (const game of games) {
       const exe = game.processName;
       const invalid = !game.name ? ['.setting-name',uiText('请填写游戏名称')] :
+        game.name === PLACEHOLDER_NAME && state.games.find(g=>g.id===game.id)?.name.trim() !== PLACEHOLDER_NAME ?
+          ['.setting-name',uiText('*** 是占位名，请使用其他名称。')] :
         exe && (!/^[^\\/:*?"<>|]+\.exe$/i.test(exe) || /^(launcher|hoyoplay)\.exe$/i.test(exe)) ?
           ['.process-name',uiText('请填写游戏本体的进程名，例如 Game.exe')] :
-        exe && games.some(g=>g!==game && g.processName.toLowerCase()===exe.toLowerCase()) ?
+        exe && game.watchMode!=='off' && games.some(g=>g!==game && g.watchMode!=='off' && g.processName.toLowerCase()===exe.toLowerCase()) ?
           ['.process-name',uiText('这个进程已分配给其他游戏')] :
         !Number.isInteger(game.dailySeconds) || game.dailySeconds<1 || game.dailySeconds>86400 ?
           ['.daily-seconds',uiText('打卡阈值请输入 1 至 86400 之间的整数')] : null;
@@ -166,6 +168,7 @@ function setupUpdates(dialog) {
   section.append(summary);
   const title = settings.title;
   let state, timer, busy = false, hidden = false, due = 0;
+  let retryDelay = 1000;
   function acknowledge() {
     state.unseen = false;
     api('updates', {action:'seen'}).catch(() => {});
@@ -184,7 +187,7 @@ function setupUpdates(dialog) {
   function display(data) {
     const justReady = data.delivery === 'ready' && ['downloading','waiting'].includes(state?.delivery);
     state = data;
-    due = Date.now() + data.next;
+    due = Date.now() + (Number.isFinite(data.next) ? Math.min(86400000, Math.max(0,data.next)) : 86400000);
     section.hidden = false;
     toggle.checked = data.enabled;
     settings.classList.toggle('has-update', data.available);
@@ -229,8 +232,12 @@ function setupUpdates(dialog) {
       busy = toggle.disabled = check.disabled = notes.disabled = false;
       install.disabled = ['waiting','downloading','installing'].includes(state?.delivery);
       clearTimeout(timer);
-      if (install.disabled) timer = setTimeout(() => run('poll'), state.delivery === 'waiting' ? 3000 : 900);
-      else if (state?.enabled) timer = setTimeout(() => run('auto'), Math.max(15000, due - Date.now()));
+      if (!state) {
+        // Retry only the local status GET. Preserve opt-out until it can be read.
+        timer = setTimeout(() => run(), retryDelay);
+        retryDelay = Math.min(60000, retryDelay * 2);
+      } else if (install.disabled) timer = setTimeout(() => run('poll'), state.delivery === 'waiting' ? 3000 : 900);
+      else if (state?.enabled) timer = setTimeout(() => run('auto'), Math.min(86400000, Math.max(15000, due - Date.now())));
     }
   }
   toggle.onchange = () => run(toggle.checked ? 'enable' : 'disable');
@@ -328,6 +335,7 @@ function setupTerminalSettings(dialog) {
       by('updateSection').scrollIntoView({block:'nearest'});
     if (!DESKTOP) status.textContent = uiText('请在桌面终端中管理系统设置。');
     else load();
+    clearInterval(refresh);
     refresh = setInterval(() => { if (!by('services').hidden) { load(); monitor(); } }, 5000);
   };
   const canClose = ()=>!busy && (!editor.dirty() || confirm(uiText('游戏配置尚未保存。放弃本次修改并关闭？')));
@@ -380,7 +388,7 @@ function setupWatcherMonitor(root) {
     b.onclick=click;
     return b;
   }
-  const clock = iso => new Date(Date.parse(iso)+32400000).toISOString().slice(0,19);
+  const clock = iso => Number.isFinite(Date.parse(iso)) ? new Date(Date.parse(iso)+32400000).toISOString().slice(0,19) : '';
   const stamp = iso => clock(iso).slice(5).replace('T',' ');
   const duration = n => [Math.floor(n/3600),Math.floor(n%3600/60),Math.floor(n%60)]
     .map(x=>String(x).padStart(2,'0')).join(':');
@@ -397,6 +405,7 @@ function setupWatcherMonitor(root) {
   form.hidden=true;
   const history=el(root,'div',null,'wm-history');
   let snapshot, submitting=false, waiting=false, loading=false, lastHistory='', enabled=false;
+  let monitorGeneration=0;
   const reasons={
     recovered:t('异常中断恢复','Recovered','中断から復元'),
     manual:t('手动补录','Manual entry','手動追加'),
@@ -428,7 +437,7 @@ function setupWatcherMonitor(root) {
     el(form,'small',t('仅调整时长统计，不补打卡。请避开已有时段。','Statistics only. Avoid existing intervals.','統計のみ変更。既存の時間帯との重複は不可。'));
     button(form,t('保存','Save','保存'),()=>{
       if (!fields.every(f=>f.reportValidity())) return;
-      const [start,end]=fields.map(f=>f.value+'+09:00');
+      const [start,end]=fields.map(f=>f.value+(f.value.length===16?':00':'')+'+09:00');
       submit({action:'save',game:game.value,id:row?.id||'',start,end});
     });
     button(form,t('取消','Cancel','キャンセル'),()=>{form.hidden=true;});
@@ -437,12 +446,15 @@ function setupWatcherMonitor(root) {
   const pending=t('等待下一次采样确认…','Waiting for next sample…','次の取得を待機中…');
   async function submit(change) {
     if(waiting || !enabled) return;
+    // A poll started before this edit cannot confirm or reject it.
+    monitorGeneration++;
+    loading=false;
     submitting=true;
     waiting=crypto.randomUUID();
     notice.textContent=pending;
     try {
       await api('monitor',{...change,nonce:waiting});
-      await refresh();
+      await refresh(true);
     } catch(e) { waiting=false; notice.textContent=e.message; }
     finally { submitting=false; }
   }
@@ -468,11 +480,13 @@ function setupWatcherMonitor(root) {
       if(r.edited) button(actions,t('撤销修正','Undo','元に戻す'),()=>submit({id:r.id,action:'undo'}));
     }
   }
-  async function refresh() {
-    if(loading || !DESKTOP || root.closest('section').hidden) return;
+  async function refresh(afterSubmit=false) {
+    if(loading || (submitting && !afterSubmit) || !DESKTOP || root.closest('section').hidden) return;
+    const generation=monitorGeneration;
     loading=true;
     try {
       const response=await api('monitor');
+      if(generation!==monitorGeneration) return;
       snapshot=response.data;
       const stale=snapshot && Date.now()-Date.parse(snapshot.sample)>35000;
       if(waiting && !response.pending && snapshot && snapshot.result?.nonce!==waiting && !submitting) {
@@ -519,13 +533,16 @@ function setupWatcherMonitor(root) {
       }
       renderHistory(snapshot.history);
     } catch(e) {
+      if(generation!==monitorGeneration) return;
       enabled=false;
       rules.replaceChildren();
       status.textContent=e.message;
     } finally {
-      loading=false;
-      add.disabled=!enabled || !snapshot?.rules.length;
-      history.inert=form.inert=!enabled;
+      if(generation===monitorGeneration) {
+        loading=false;
+        add.disabled=!enabled || !snapshot?.rules.length;
+        history.inert=form.inert=!enabled;
+      }
     }
   }
   return refresh;

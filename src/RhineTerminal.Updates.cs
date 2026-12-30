@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -15,14 +14,12 @@ public partial class RhineTerminal
 
     async Task<ApiResult> UpdateRequest(string method, string body)
     {
+        // The settings GET signals that the archive rendered. An optional
+        // cache lock must not prevent the updater from seeing that signal.
+        if (method == "GET" && trial != null) await AcknowledgeTrial();
         if (updates == null)
             updates = new UpdateService(homeDir, typeof(RhineTerminal).Assembly.GetName().Version, FetchRelease);
         if (method == "GET") {
-            // The settings module is initialized only after the archive has rendered.
-            if (trial != null) {
-                File.WriteAllText(Portable.Safe(trial,"ready"),"ok");
-                trial = null;
-            }
             return ApiResult.Ok(updates.Status(Delivery(),received));
         }
         if (method != "POST") return ApiResult.Fail(405, "POST");
@@ -37,8 +34,8 @@ public partial class RhineTerminal
             case "open":
                 string tag = updates.Tag;
                 if (tag == null) return ApiResult.Fail(400, "No release");
-                Process.Start(new ProcessStartInfo("https://github.com/" + UpdateRepo + "/releases/tag/" + tag)
-                    { UseShellExecute = true });
+                using (Process.Start(new ProcessStartInfo("https://github.com/" + UpdateRepo + "/releases/tag/" + tag)
+                    { UseShellExecute = true })) { }
                 break;
             default: return ApiResult.Fail(400, "Invalid update action");
         }
@@ -82,6 +79,7 @@ public partial class RhineTerminal
             public bool enabled = true;
             public long attempted, checkedAt;
             public string tag, seen, notes;
+            public Cache Copy() { return (Cache)MemberwiseClone(); }
         }
         sealed class Release {
             public string body { get; set; }
@@ -92,7 +90,7 @@ public partial class RhineTerminal
         readonly string path;
         readonly Version current;
         readonly Func<CancellationToken, Task<string>> fetch;
-        readonly Cache cache;
+        Cache cache;
         Task pending;
         string error;
         const long Day = 86400000;
@@ -103,29 +101,38 @@ public partial class RhineTerminal
             path = Path.Combine(home, "updates.json");
             current = new Version(version.ToString(3));
             fetch = get;
+            string stored = ReadSnapshotText(path);
             try {
-                if (File.Exists(path)) cache = Json().Deserialize<Cache>(File.ReadAllText(path));
-            } catch { cache = new Cache { enabled = false }; }
+                if (stored != null) cache = Json().Deserialize<Cache>(stored);
+            } catch (ArgumentException) { cache = new Cache { enabled = false }; }
+            catch (InvalidOperationException) { cache = new Cache { enabled = false }; }
             if (cache == null) cache = new Cache();
             if (Parse(cache.tag) == null) cache.tag = null;
             if (cache.attempted > Now) cache.attempted = 0;
         }
         static Version Parse(string tag)
         {
-            if (!Regex.IsMatch(tag ?? "", @"\Av?[0-9]{1,5}\.[0-9]{1,5}(\.[0-9]{1,5})?\z")) return null;
-            var v = new Version(tag.TrimStart('v'));
-            return new Version(v.Major, v.Minor, Math.Max(0, v.Build));
+            return Portable.ParseTag(tag);
         }
         internal string Tag { get { return cache.tag; } }
         internal bool Available { get { var v = Parse(Tag); return v != null && v > current; } }
-        void Save() { WriteAtomic(path, Json().Serialize(cache)); }
+        void Save(Cache next)
+        {
+            WriteAtomic(path, Json().Serialize(next));
+            cache = next;
+        }
         internal void Enable(bool value)
         {
-            bool old = cache.enabled;
-            cache.enabled = value;
-            try { Save(); } catch { cache.enabled = old; throw; }
+            var next = cache.Copy();
+            next.enabled = value;
+            Save(next);
         }
-        internal void Seen() { cache.seen = Tag; Save(); }
+        internal void Seen()
+        {
+            var next = cache.Copy();
+            next.seen = Tag;
+            Save(next);
+        }
         internal string Status(string delivery = "source", int progress = 0)
         {
             Version latest = Parse(Tag);
@@ -146,8 +153,9 @@ public partial class RhineTerminal
         }
         async Task Run()
         {
-            cache.attempted = Now;
-            error = null;
+            long attempted = Now;
+            Release release = null;
+            string checkError = null;
             using (var timeout = new CancellationTokenSource()) {
                 try {
                     var request = fetch(timeout.Token);
@@ -156,18 +164,24 @@ public partial class RhineTerminal
                         Observe(request);
                         throw new TimeoutException();
                     }
-                    var release = Json().Deserialize<Release>(await request);
-                    if (release == null || release.draft || release.prerelease || Parse(release.tag_name) == null)
+                    var candidate = Json().Deserialize<Release>(await request);
+                    if (candidate == null || candidate.draft || candidate.prerelease || Parse(candidate.tag_name) == null)
                         throw new InvalidDataException();
-                    cache.tag = release.tag_name;
-                    cache.notes = (release.body ?? "").Trim();
-                    if (cache.notes.Length > 4000)
-                        cache.notes = cache.notes.Substring(0, 3999).TrimEnd() + "...";
-                    cache.checkedAt = Now;
-                } catch (UpdateLimitException) { error = "limited"; }
-                catch (Exception) { error = "failed"; }
+                    release = candidate;
+                } catch (UpdateLimitException) { checkError = "limited"; }
+                catch (Exception) { checkError = "failed"; }
             }
-            Save();
+            var next = cache.Copy();
+            next.attempted = attempted;
+            if (release != null) {
+                next.tag = release.tag_name;
+                next.notes = (release.body ?? "").Trim();
+                if (next.notes.Length > 4000)
+                    next.notes = next.notes.Substring(0, 3999).TrimEnd() + "...";
+                next.checkedAt = Now;
+            }
+            Save(next);
+            error = checkError;
         }
         static void Observe(Task task)
         {

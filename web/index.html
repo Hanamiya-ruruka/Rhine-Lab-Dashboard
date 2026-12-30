@@ -205,7 +205,7 @@
           <div><span class="time-hm"><span id="tel-clockHM"></span></span><small id="tel-clockSec"></small></div>
         </div>
       </header>
-      <main class="time-banks">
+      <div class="time-banks">
         <section class="timed-wing" aria-label="单机游戏">
           <div class="bank-heading"><span><b>A</b> SINGLE PLAYER</span><button id="tel-track3ABtn">管理追踪 ＋</button></div>
           <div class="bank-total"><h2>单机游戏</h2><span><strong id="tel-total3AHeader">—</strong> h</span></div>
@@ -225,7 +225,7 @@
           <div class="time-index" id="tel-ledgerLiveList"></div>
           <button class="bank-rest" id="tel-foldedLiveStrip"><span id="tel-foldedLiveCount"></span><span>查看全部 ↗</span></button>
         </section>
-      </main>
+      </div>
       <svg id="tel-leader" aria-hidden="true">
         <path pathLength="1" />
         <rect width="7" height="7" />
@@ -396,7 +396,7 @@
       </aside>
       <aside class="led-side" aria-label="消费分析和明细">
         <div class="period-pills" aria-label="统计周期"><button data-period="month">本月</button><button data-period="quarter">近三月</button><button data-period="year">今年</button><button data-period="all">全部</button></div>
-        <div id="led-panel"></div>
+        <div id="led-panel" tabindex="0"></div>
         <button type="button" id="led-openDrawerBtn">＋ 记录消费</button>
       </aside>
       <div id="led-axis">
@@ -563,11 +563,11 @@
   <footer class="hud-br">
     <details class="daily-tools"><summary>归档与批量操作　＋</summary>
     <div class="batch">
-      <button onclick="manualClearDaily()">清空日常</button>
-      <button class="secondary" onclick="manualClearWeekly()">清空周常</button>
-      <button class="secondary" onclick="recordLastWeekNow()">补录上周周常</button>
-      <button class="secondary" onclick="recordTodayNow()">记录今天并清空</button>
-      <button class="danger" onclick="resetEverything()">重置本终端</button>
+      <button id="clearDaily">清空日常</button>
+      <button class="secondary" id="clearWeekly">清空周常</button>
+      <button class="secondary" id="logLastWeek">补录上周周常</button>
+      <button class="secondary" id="logToday">记录今天并清空</button>
+      <button class="danger" id="resetTerminal">重置本终端</button>
     </div>
     </details>
     <div class="hud-br-status">
@@ -745,12 +745,12 @@
 <script src="rhine-access.js" defer></script>
 <script>
 /* 音效总开关：状态落盘在宿主 dataDir/prefs.json（换端口、重启、清浏览器数据都不丢）；
-   只有脱离宿主直接开页面时才退回 localStorage。
+   脱离宿主时使用 localStorage，宿主页在读取偏好期间保持静音。
    读取 window.dispatchEvent('rhine:audio', {detail:{on}}) / html[data-audio] */
 (function(){
   var KEY='rhine.audio';
   var HOSTED = location.hostname==='127.0.0.1' || location.hostname==='app.local';
-  var TOKEN = location.pathname.split('/').filter(Boolean)[0] || '';
+  var TOKEN = window.rhineWebToken || '';
   var toggles = Array.prototype.slice.call(document.querySelectorAll('[data-audio-toggle]'));
   if(!toggles.length) return;
   var stateLabel = document.getElementById('audioState');
@@ -770,27 +770,38 @@
     document.documentElement.setAttribute('data-audio', on?'on':'off');
     if(persist) save(on?'1':'0');
     window.dispatchEvent(new CustomEvent('rhine:audio',{detail:{on:on}}));
-    try{localStorage.setItem('rhine.audio', on?'1':'0');}catch(e){}   // 异常页跨文档读不到 prefs，靠这个同步
+    try{localStorage.setItem(KEY, on?'1':'0');}catch(e){}   // 异常页跨文档读不到 prefs，靠这个同步
   }
   function save(value){
-    try{ localStorage.setItem(KEY, value); }catch(e){}
     if(!HOSTED) return;
     fetch('api/prefs',{method:'POST',headers:{'Content-Type':'application/json','X-Desktop-Token':TOKEN},body:JSON.stringify({key:KEY,value:value})}).catch(function(){});
   }
-  function load(){
-    if(!HOSTED){ try{ return Promise.resolve(localStorage.getItem(KEY)); }catch(e){ return Promise.resolve(null); } }
-    return fetch('api/prefs',{headers:{'X-Desktop-Token':TOKEN}})
-      .then(function(r){ return r.json(); })
-      .then(function(d){ var p=(d&&d.prefs)||{}; return Object.prototype.hasOwnProperty.call(p,KEY)? String(p[KEY]) : null; })
-      .catch(function(){ try{ return localStorage.getItem(KEY); }catch(e){ return null; } });
+  function readMirror(){
+    try{ return localStorage.getItem(KEY); }catch(e){ return null; }
   }
+  if(HOSTED){
+    paint(false);
+    document.documentElement.dataset.audio='off';
+  }else{
+    apply(readMirror()!=='0', false);
+  }
+  var changed = false;
   toggles.forEach(function(btn){
     // 三页共用同一个状态源：任意一页切换，其余两页的开关、WebAudio 与 prefs 同步
-    btn.addEventListener('click', function(){ apply(!btn.classList.contains('is-on'), true); });
+    btn.addEventListener('click', function(){
+      changed = true;
+      apply(!btn.classList.contains('is-on'), true);
+    });
   });
-  load().then(function(v){
-    apply(v===null || v===undefined ? true : v==='1', false);
-  });
+  if(!HOSTED) return;
+  window.rhinePrefsReady = fetch('api/prefs',{signal:AbortSignal.timeout(2000),headers:{'X-Desktop-Token':TOKEN}})
+    .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function(d){
+      var prefs=d && d.prefs;
+      if(changed || !prefs || typeof prefs!=='object' || Array.isArray(prefs)) return;
+      apply(!Object.prototype.hasOwnProperty.call(prefs,KEY) || String(prefs[KEY])==='1', false);
+    })
+    .catch(function(){ /* Keep the current sound state if the host is unavailable. */ });
 })();
 </script>
 </body>

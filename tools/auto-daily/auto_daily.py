@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter
+from collections import Counter, deque
 from contextlib import contextmanager
 import ctypes
+from functools import lru_cache
 from ctypes import wintypes
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -24,13 +25,14 @@ import socket
 import ssl
 import struct
 import sys
-from threading import Event, Thread
+from threading import Event, Thread, Lock
 import time
 from typing import NamedTuple
 import urllib.error
 import urllib.parse
 import urllib.request
 
+from atomic_io import atomic_text, retry_file
 from steam_playtime import (read_steam_playtime, write_json_atomic, steam_root,
                             steam_libraries, read_vdf)
 
@@ -91,15 +93,18 @@ GAME_IDS = {}
 def apply_host_rules(state):
     """Load one immutable rule set per worker lifetime, never retarget an open session."""
     global TRACK_ONLY, TRACKED_GAMES
-    games = state["games"]
-    counts = Counter(g.get("name") for g in games)
-    custom = Counter(str(g.get("processName", "")).strip().casefold() for g in games)
+    games = [g for g in state["games"] if isinstance(g, dict)]
+    counts = Counter(g["name"] for g in games if isinstance(g.get("name"), str))
+    ids = Counter(g["id"] for g in games if isinstance(g.get("id"), str))
+    eligible = [g for g in games if isinstance(g.get("name"), str)
+                and g["name"].strip() and g["name"] != "***"
+                and counts[g["name"]] == 1 and g.get("watchMode") != "off"
+                and isinstance(g.get("id"), str) and g["id"].strip() and ids[g["id"]] == 1]
+    custom = Counter(str(g.get("processName") or "").strip().casefold() for g in eligible)
     active = set()
-    for game in games:
-        name = game.get("name")
-        if not name or name == "***" or counts[name] != 1 or game.get("watchMode") == "off":
-            continue
-        exe = str(game.get("processName", "")).strip().casefold()
+    for game in eligible:
+        name = game["name"]
+        exe = str(game.get("processName") or "").strip().casefold()
         if exe:
             if (not re.fullmatch(r'[^\\/:*?"<>|]+\.exe', exe) or exe in LAUNCHER_NAMES or custom[exe] != 1):
                 continue
@@ -180,16 +185,6 @@ def match_process(path, name):
         return game, "name_fallback" if game else None
     game = match_game(path)
     return game, "path" if game else None
-
-
-def atomic_text(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(path.name + ".tmp")
-    with temp.open("w", encoding="utf-8", newline="\n") as stream:
-        stream.write(text)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temp, path)
 
 
 def read_state(path):
@@ -330,35 +325,90 @@ class HelperHTTP:
         return result
 
 
+DIAGNOSTIC_BYTES = 4 * 1024 * 1024
+LEDGER_DAYS = 365
+
+
 class Store:
     """Durable queue/ledger; session JSONL is a projection (one line per session)."""
     def __init__(self, root):
         self.root = root
         self.path = root / "data" / "runtime.json"
+        self._events_lock = Lock()
+        self.save_pending = False
+        self._active_day = None
+        self._history_path = self.path.with_name("ledger-history.json")
         if self.path.exists():
-            self.data = json.loads(self.path.read_text(encoding="utf-8"))
-            if (self.data.get("schema") != 1
+            self.data = json.loads(retry_file(self.path.read_text, encoding="utf-8-sig"))
+            if (not isinstance(self.data, dict) or self.data.get("schema") != 1
                     or not isinstance(self.data.get("sessions"), list)
                     or not isinstance(self.data.get("ledger"), dict)):
                 raise ValueError("Invalid runtime data; refusing to discard safety history")
         else:
             self.data = {"schema": 1, "sessions": [], "ledger": {}, "auth_stopped": False}
 
+    def _ledger_history(self):
+        try:
+            history = json.loads(retry_file(self._history_path.read_text, encoding="utf-8-sig"))
+        except FileNotFoundError:
+            if self.data.get("ledger_archived"):
+                raise ValueError("Missing ledger history; refusing to discard safety history") from None
+            return {}
+        if not isinstance(history, dict) or any(not isinstance(day, dict) or
+                any(not isinstance(record, dict) for record in day.values()) for day in history.values()):
+            raise ValueError("Invalid ledger history")
+        return history
+
     def ledger(self, game, key):
-        return self.data["ledger"].setdefault(key, {}).setdefault(game, {})
+        ledger = self.data["ledger"]
+        if key not in ledger:
+            ledger[key] = self._ledger_history().get(key, {})
+        self._active_day = key
+        return ledger[key].setdefault(game, {})
+
+    def _archive_days(self):
+        ledger = self.data["ledger"]
+        if len(ledger) <= LEDGER_DAYS:
+            return
+        dates = sorted(k for k in ledger if re.fullmatch(r"\d{4}-\d{2}-\d{2}", k))
+        # Keep the active row attached across save -> API -> confirmation, even
+        # if a clock correction made its date older than the archive cutoff.
+        old = [k for k in dates if k != self._active_day][:max(0, len(dates) - LEDGER_DAYS)]
+        if not old:
+            return
+        # Write history first. If interrupted, the live copy still takes precedence.
+        history = self._ledger_history()
+        history.update((key, ledger[key]) for key in old)
+        atomic_text(self._history_path, json.dumps(history, ensure_ascii=False))
+        self.data["ledger_archived"] = True
+        for key in old:
+            del ledger[key]
 
     def save(self):
+        self.save_pending = True
+        self._archive_days()
         atomic_text(self.path, json.dumps(self.data, ensure_ascii=False, indent=2) + "\n")
         atomic_text(self.root / "logs" / "auto_daily.jsonl", "".join(
             json.dumps(row, ensure_ascii=False) + "\n" for row in self.data["sessions"]))
+        self.save_pending = False
 
     def diagnostic(self, event, **fields):
         row = {"time": now_jst().isoformat(), "event": event, **fields}
         path = self.root / "logs" / "events.jsonl"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(row, ensure_ascii=False) + "\n")
-        print(json.dumps(row, ensure_ascii=False), flush=True)
+        line = json.dumps(row, ensure_ascii=False)
+        with self._events_lock:
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if path.exists() and path.stat().st_size >= DIAGNOSTIC_BYTES:
+                    older = path.with_suffix(".jsonl.1")
+                    if older.exists():
+                        os.replace(older, path.with_suffix(".jsonl.2"))
+                    os.replace(path, older)
+                with path.open("a", encoding="utf-8") as stream:
+                    stream.write(line + "\n")
+            except OSError as exc:
+                print("Diagnostic unavailable:", exc, file=sys.stderr)
+            print(line, flush=True)
 
 
 def add_playtime(play, game, duration, start, end):
@@ -432,6 +482,14 @@ def adjusted(store):
 
 
 def correct_time(store, request, tracker):
+    # The host permits one pending edit. Commit its identity with the change,
+    # so a failed monitor replace or unlink can replay the receipt after restart.
+    previous = store.data.get("last_monitor_edit")
+    if request.get("nonce") and isinstance(previous, dict) and previous.get("nonce") == request["nonce"]:
+        if previous != request:
+            raise ValueError("nonce")
+        store.save()
+        return
     edits = dict(store.data.get("time_edits", {}))
     key = request["id"]
     original = dict(observations(store)).get(key)
@@ -457,7 +515,10 @@ def correct_time(store, request, tracker):
                 raise ValueError("range")
             if game in tracker.games and end > tracker.games[game].start:
                 raise ValueError("overlap")
-            for other, source in chain(observations(store), edits.items()):
+            # A discarded short observation contributes no time. Counted originals
+            # remain reserved so undoing an exclusion cannot double-count them.
+            counted = ((k, v) for k, v in observations(store) if counted_session(v))
+            for other, source in chain(counted, edits.items()):
                 if other == key or source["game"] != game:
                     continue
                 v = source
@@ -470,6 +531,8 @@ def correct_time(store, request, tracker):
             raise ValueError("action")
         edits[key or "manual-" + request["nonce"]] = edit
     store.data["time_edits"] = edits
+    if request.get("nonce"):
+        store.data["last_monitor_edit"] = dict(request)
     store.save()
 
 
@@ -509,7 +572,7 @@ def publish_monitor(store, tracker, processes, stamp, result, playtime):
     if consumed:
         nonce = None
         try:
-            request = json.loads(pending.read_text(encoding="utf-8-sig"))
+            request = json.loads(retry_file(pending.read_text, encoding="utf-8-sig"))
             if not isinstance(request, dict):
                 raise ValueError("request")
             nonce = request.get("nonce")
@@ -521,7 +584,7 @@ def publish_monitor(store, tracker, processes, stamp, result, playtime):
     snapshot = monitor_snapshot(store, tracker, processes, stamp, result)
     atomic_text(Path(MANAGED + ".monitor"), json.dumps(snapshot, ensure_ascii=False))
     if consumed:
-        pending.unlink(missing_ok=True)
+        retry_file(pending.unlink, missing_ok=True)
     return result
 
 
@@ -533,7 +596,7 @@ def recover_open_sessions(store):
     """Recover observed duration only, with receipts persisted alongside totals."""
     path = heartbeat_path(store.root)
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(retry_file(path.read_text, encoding="utf-8-sig"))
     except FileNotFoundError:
         return []
     except (ValueError, UnicodeError):
@@ -563,7 +626,7 @@ def recover_open_sessions(store):
     if recovered:
         store.data["playtime_recovery_receipts"] = receipts
         store.save()
-    path.unlink(missing_ok=True)
+    retry_file(path.unlink, missing_ok=True)
     if recovered:
         store.diagnostic("playtime_recovered", count=len(recovered), games=recovered)
     return recovered
@@ -676,6 +739,14 @@ class Engine:
             self.store.save()
 
     def session(self, game, exe, start, end, duration, reason=None, match="path"):
+        row = self.record_session(game, exe, start, end, duration, reason, match)
+        # Persist the event before any HTTP work; abrupt exit cannot lose the queue.
+        self.store.save()
+        if game not in TRACK_ONLY and not self.defer_commands:
+            self.flush()
+        return row
+
+    def record_session(self, game, exe, start, end, duration, reason, match):
         row = {"session_id": secrets.token_hex(16), "game": game, "exe_path": exe,
                "start": start.isoformat(), "end": end.isoformat(),
                "duration_s": round(max(0, duration), 3), "day_key": day_key(start),
@@ -696,10 +767,6 @@ class Engine:
             add_playtime(playtime_totals(self.store), game, row["duration_s"],
                          row["start"], row["end"])
         self.store.data["sessions"].append(row)
-        # Persist the event before any HTTP work; abrupt exit cannot lose the queue.
-        self.store.save()
-        if game not in TRACK_ONLY and not self.defer_commands:
-            self.flush()
         return row
 
     def stop_auth(self, reason):
@@ -818,10 +885,20 @@ class Engine:
                 raise Unavailable("daily_state_not_committed")
             guard = {"expectedDay": row["day_key"], "expectedDailyRevision": revision}
         # Reserve before sending. Only a proven unsent request releases the lock.
+        original_row, original_ledger = dict(row), dict(ledger)
         ledger["attempted"] = True
         row.update(phase="verify", target_id=current["id"], outcome_unconfirmed=True,
                    retry_count=ledger.get("not_sent_failures", 0))
-        self.store.save()
+        try:
+            self.store.save()
+        except OSError:
+            # We haven't called the host. Restore the queued state so a later
+            # poll can reserve it again after the filesystem recovers.
+            row.clear()
+            row.update(original_row)
+            ledger.clear()
+            ledger.update(original_ledger)
+            raise
         try:
             response = self.api.call("set_completion", gameId=games[0]["id"],
                                      field="daily", done=True, **guard)
@@ -1044,15 +1121,31 @@ def process_snapshot():
     return processes
 
 
+@lru_cache(maxsize=1)
+def _window_apis():
+    user = ctypes.WinDLL("user32")
+    callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user.EnumWindows.argtypes = [callback, wintypes.LPARAM]
+    user.EnumWindows.restype = wintypes.BOOL
+    user.IsWindowVisible.argtypes = [wintypes.HWND]
+    user.IsWindowVisible.restype = wintypes.BOOL
+    user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user.GetWindowThreadProcessId.restype = wintypes.DWORD
+    query = ctypes.WinDLL("ntdll").NtQuerySystemInformation
+    query.argtypes = [wintypes.ULONG, ctypes.c_void_p, wintypes.ULONG, ctypes.POINTER(wintypes.ULONG)]
+    query.restype = wintypes.LONG
+    return user, callback, query
+
+
 def suspended_clients(targets):
     """Read-only Windows x64 snapshot. Unknown layouts or access failures keep the match."""
     if ctypes.sizeof(ctypes.c_void_p) != 8:
         return set()
     try:
-        user = ctypes.WinDLL("user32")
+        user, callback, query = _window_apis()
         visible = set()
 
-        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        @callback
         def visit(hwnd, _):
             pid = wintypes.DWORD()
             if user.IsWindowVisible(wintypes.HWND(hwnd)):
@@ -1065,7 +1158,6 @@ def suspended_clients(targets):
         candidates = {(k.pid, k.born): k for k in targets if k.pid not in visible}
         if not candidates:
             return set()
-        query = ctypes.WinDLL("ntdll").NtQuerySystemInformation
         size = 1024 * 1024
         used = wintypes.ULONG()
         while size <= 64 * 1024 * 1024:
@@ -1218,6 +1310,7 @@ class Session:
     match: str = "path"
     suspended: bool = False
     uncertain_pids: set = field(default_factory=set)
+    pending_end: dict | None = None
 
 
 class Tracker:
@@ -1241,28 +1334,30 @@ class Tracker:
                                "last": session.last.isoformat(),
                                "duration_s": round(session.last_tick - session.tick, 3)}
                 for session in self.games.values()}
-        try:
-            self.heartbeat_path.parent.mkdir(parents=True, exist_ok=True)
-            atomic_text(self.heartbeat_path, json.dumps(data, ensure_ascii=False) + "\n")
-        except OSError:
-            pass
+        atomic_text(self.heartbeat_path, json.dumps(data, ensure_ascii=False) + "\n")
 
-    def discard(self, reason):
-        for session in self.games.values():
+    def discard(self, reason, *, write_heartbeat=True):
+        for game, session in list(self.games.items()):
             self.end(session, reason)
-        self.games.clear()
+            del self.games[game]
         self.active.clear()
         self.matches.clear()
         self.suspended_since.clear()
         self.last_poll = None
-        self.write_heartbeat()
+        if write_heartbeat:
+            self.write_heartbeat()
 
     def end(self, session, reason=None):
-        row = self.engine.session(session.game, session.exe, session.start, session.last,
-                                  session.last_tick - session.tick, reason, match=session.match)
-        if session.suspended:
-            row["suspended"] = True
-            self.engine.store.save()
+        if session.pending_end is None:
+            session.pending_end = self.engine.record_session(
+                session.game, session.exe, session.start, session.last,
+                session.last_tick - session.tick, reason, session.match)
+            if session.suspended:
+                session.pending_end["suspended"] = True
+        row = session.pending_end
+        self.engine.store.save()
+        if session.game not in TRACK_ONLY and not self.engine.defer_commands:
+            self.engine.flush()
         self.engine.store.diagnostic(
             "session_ended", session_id=row["session_id"], game=session.game,
             start=row["start"], end=row["end"], duration_s=row["duration_s"],
@@ -1270,12 +1365,12 @@ class Tracker:
         if self.on_session_ended:
             self.on_session_ended()
 
-    def poll(self, processes, now, tick):
+    def poll(self, processes, now, tick, *, write_heartbeat=True):
         if not getattr(processes, "complete", True):
-            self.discard("process_scan_failed")
+            self.discard("process_scan_failed", write_heartbeat=write_heartbeat)
             return
         if self.last_poll is not None and tick - self.last_poll > self.max_gap:
-            self.discard("monitoring_gap")
+            self.discard("monitoring_gap", write_heartbeat=False)
         self.last_poll = tick
         # Hold an existing clock at its last healthy sample during confirmation.
         # Never start a new clock for a client already suspended at watcher startup.
@@ -1354,11 +1449,13 @@ class Tracker:
             # Prefer positive path evidence when both routes coexist. Membership
             # count never enters elapsed time: this is one monotonic wall clock.
             session.match = ("path" if any(route == "path" for _, route in members.values())
+                             else "configured_exe" if any(route == "configured_exe" for _, route in members.values())
                              else "name_fallback")
             if not suspended.issuperset(members):
                 session.last, session.last_tick = now, tick
         self.active, self.matches = active, matches
-        self.write_heartbeat()
+        if write_heartbeat:
+            self.write_heartbeat()
 
 
 @contextmanager
@@ -1392,7 +1489,7 @@ def sample_processes(interval, scan=process_snapshot, *, capacity=256):
         next_scan = time.monotonic()
         sequence = 0
         while not stopped.is_set():
-            now, tick = now_jst(), time.monotonic()
+            now, tick = now_jst(), time.perf_counter()
             try:
                 snapshot = scan()
                 if not snapshot.complete:
@@ -1423,15 +1520,15 @@ def sample_processes(interval, scan=process_snapshot, *, capacity=256):
         worker.join(timeout=2)
 
 
-def upgrade_idle(control, requested, scan_ok, games):
+def upgrade_idle(control, observed_at, scan_ok, games):
     """A stop request must be followed by a fresh, successful idle sample."""
     idle = scan_ok and not games
     try:
         atomic_text(Path(control + ".activity"), "idle" if idle else "busy")
-        if requested and Path(control + ".upgrade").exists():
-            if idle:
-                return True
-            Path(control + ".blocked").touch()
+        requested_at = Path(control + ".upgrade").stat().st_mtime
+        if idle:
+            return observed_at.timestamp() > requested_at
+        Path(control + ".blocked").touch()
     except OSError:
         pass
     return False
@@ -1473,6 +1570,10 @@ def watch(args):
         scan_failed = False
         result = None
         sequence = -1
+        batch = deque()
+        io_failed = False
+        heartbeat_pending = False
+        activity_pending = False
         try:
             with sample_processes(args.interval) as samples:
                 if MANAGED:
@@ -1481,46 +1582,68 @@ def watch(args):
                     if MANAGED and (Path(MANAGED + ".stop").exists() or
                                     not process_alive(int(os.environ["RHINE_PARENT"]))):
                         break
-                    upgrade = MANAGED and Path(MANAGED + ".upgrade").exists()
-                    try:
-                        batch = [samples.get(timeout=0.5)]
-                    except Empty:
-                        continue
-                    for _ in range(samples.qsize()):
+                    if not batch:
                         try:
-                            batch.append(samples.get_nowait())
+                            batch.append(samples.get(timeout=0.5))
                         except Empty:
-                            break
-                    for number, processes, observed_at, tick in batch:
-                        if number != sequence + 1:
-                            tracker.discard("monitoring_gap")
-                            store.diagnostic("sampling_queue_overflow", missed=number - sequence - 1)
-                        sequence = number
-                        if processes is None:
-                            tracker.discard("process_scan_failed")
-                            if not scan_failed:
-                                store.diagnostic("process_scan_failed")
-                            scan_failed = True
-                        else:
-                            scan_failed = False
-                            tracker.poll(processes, observed_at, tick)
-
-                    if MANAGED and upgrade_idle(MANAGED, upgrade, not scan_failed, tracker.games):
-                        break
-
+                            if not io_failed:
+                                continue
+                        for _ in range(samples.qsize()):
+                            try:
+                                batch.append(samples.get_nowait())
+                            except Empty:
+                                break
                     try:
-                        address, _ = api._connection()
-                    except (Unavailable, ProtocolError):
-                        pass
-                    else:
-                        if MANAGED:
-                            engine.state_path = base / "state.json"
-                        elif urllib.parse.urlsplit(address).path:
-                            engine.state_path = helper / "state.json"
+                        while batch or heartbeat_pending:
+                            if heartbeat_pending:
+                                tracker.write_heartbeat()
+                                heartbeat_pending = False
+                                continue
+                            number, processes, observed_at, tick = batch[0]
+                            if number != sequence + 1:
+                                tracker.discard("monitoring_gap", write_heartbeat=False)
+                                store.diagnostic("sampling_queue_overflow", missed=number - sequence - 1)
+                                sequence = number - 1
+                            if processes is None:
+                                tracker.discard("process_scan_failed", write_heartbeat=False)
+                                if not scan_failed:
+                                    store.diagnostic("process_scan_failed")
+                            else:
+                                tracker.poll(processes, observed_at, tick, write_heartbeat=False)
+                            scan_failed = processes is None
+                            sequence = number
+                            batch.popleft()
+                            # Retry persistence independently of consuming the snapshot.
+                            heartbeat_pending = True
+                            activity_pending = bool(MANAGED)
+                        # Some writes mutate memory before replacing the file.
+                        # Commit those mutations before any further host writes.
+                        if store.save_pending:
+                            store.save()
+                        if activity_pending:
+                            activity_pending = False
+                            if upgrade_idle(MANAGED, observed_at, not scan_failed, tracker.games):
+                                break
+                        try:
+                            address, _ = api._connection()
+                        except (Unavailable, ProtocolError):
+                            pass
                         else:
-                            engine.state_path = api.endpoint_file.with_name("state.json")
-                        engine.observe_disk()
-                    engine.flush()
+                            if MANAGED:
+                                engine.state_path = base / "state.json"
+                            elif urllib.parse.urlsplit(address).path:
+                                engine.state_path = helper / "state.json"
+                            else:
+                                engine.state_path = api.endpoint_file.with_name("state.json")
+                            engine.observe_disk()
+                        engine.flush()
+                    except OSError as exc:
+                        if not io_failed:
+                            store.diagnostic("watch_io", error=str(exc))
+                        io_failed = True
+                        time.sleep(0.5)
+                        continue
+                    io_failed = False
                     playtime.refresh()
                     if MANAGED:
                         try:
@@ -1573,8 +1696,13 @@ def local_steam_aliases():
     root = steam_root()
     if root is None:
         return {}
-    wanted = {Path(prefix.rstrip("\\")).name.casefold(): game
-              for game, (prefix, _) in RULES.items() if prefix}
+    games_by_folder = {}
+    generic = {"win64", "win32", "x64", "x86", "bin", "binaries", "game", "client", "release"}
+    for game, (prefix, _) in RULES.items():
+        folder = ntpath.basename(ntpath.normpath(prefix)).casefold() if prefix else ""
+        if folder and folder not in generic:
+            games_by_folder.setdefault(folder, []).append(game)
+    wanted = {folder: games[0] for folder, games in games_by_folder.items() if len(games) == 1}
     aliases = {}
     try:
         libraries = steam_libraries(root)
@@ -1605,8 +1733,13 @@ def recent_activity(store, play, now, rows=None):
             continue
         try:
             start, end = (datetime.fromisoformat(row[k]) for k in ("start", "end"))
-            if not start.tzinfo or not end.tzinfo or end < start or end > now:
+            if not start.tzinfo or not end.tzinfo:
                 continue
+            if end < start or end > now:
+                # Display only: anchor the monotonic duration at the last usable
+                # wall-clock reading. Never rewrite session timestamps or totals.
+                end = min(end, now)
+                start = end - timedelta(seconds=row["duration_s"])
             end = end.astimezone(JST)
         except (ValueError, OverflowError):
             continue
@@ -1666,13 +1799,13 @@ def build_playtime(store, *, allow_network=True):
                 moved.append((group, renamed))
             steam[group] = keep
         for group, row in moved:
-            hours = float(row.get("hours", 0))
+            moved_minutes = round(float(row.get("hours", 0)) * 60)
             if group == "solo":
-                minutes["solo"] = minutes.get("solo", 0) - hours * 60
+                minutes["solo"] = minutes.get("solo", 0) - moved_minutes
             if not any(r.get("appid") == row.get("appid") for r in steam["live"]):
                 steam["live"].append(row)
                 if group == "solo":
-                    minutes["live"] = minutes.get("live", 0) + hours * 60
+                    minutes["live"] = minutes.get("live", 0) + moved_minutes
         if moved:
             steam["live"].sort(key=lambda r: -float(r.get("hours", 0)))
     now = now_jst()
@@ -1725,11 +1858,13 @@ class PlaytimeExport:
         self.store = store
         self.last_refresh = float("-inf")
         self.last_lookup = float("-inf")
+        self.lookup_interval = 3600
         self.lookup = None
 
     def warm_names(self):
         try:
-            read_steam_playtime(self.store.root / "data" / "steam-names.json")
+            steam, _ = read_steam_playtime(self.store.root / "data" / "steam-names.json")
+            self.lookup_interval = 60 if steam["stats"].get("storeUnavailable") else 3600
         except (OSError, ValueError, TypeError) as exc:
             playtime_diagnostic(self.store, "steam_names", exc)
 
@@ -1750,7 +1885,7 @@ class PlaytimeExport:
             return
         self.last_refresh = tick
         data, success = write_playtime(self.store, allow_network=False)
-        if (self._needs_name_lookup(data) and tick - self.last_lookup >= 3600
+        if (self._needs_name_lookup(data) and tick - self.last_lookup >= self.lookup_interval
                 and (self.lookup is None or not self.lookup.is_alive())):
             self.last_lookup = tick
             self.lookup = Thread(target=self.warm_names, daemon=True)
@@ -2030,7 +2165,7 @@ def probe_logs_writable(path):
     # All probes use OPEN_EXISTING and share READ/WRITE/DELETE, then close.
     # Requesting access never creates, appends, truncates or deletes anything.
     # Success is limited permission evidence, never proof of real writer success:
-    # events' Python append uses different sharing; .tmp rename also needs DELETE.
+    # events' Python append uses different sharing, and temporary files are unique.
     # check_logs_writable therefore always reports WARN unless a probe fails.
     probes = (
         ("目录", path, 2, True, "logs/ 目录无新建权限"),  # FILE_ADD_FILE
@@ -2038,8 +2173,6 @@ def probe_logs_writable(path):
          "auto_daily.jsonl 不可替换"),  # DELETE: retain atomic replace check
         ("events", path / "events.jsonl", 0x4, False,
          "events.jsonl 无法追加，watcher 写诊断会失败"),  # FILE_APPEND_DATA
-        ("临时文件", path / "auto_daily.jsonl.tmp", 0x40000000, False,
-         "atomic_text 的临时文件不可写"),  # GENERIC_WRITE
     )
     for label, target, access, directory, failure in probes:
         try:
@@ -2051,6 +2184,7 @@ def probe_logs_writable(path):
                 missing.append(label)
             else:
                 failures.append(f"{failure}（WinError {getattr(exc, 'winerror', '?')}）")
+    missing.append("临时文件")
     coverage = (f"已验：{'/'.join(verified) or '无'} 中 {len(verified)} 项，"
                 f"未验：{'/'.join(missing) or '无'} {len(missing)} 项")
     return ("error", "；".join(failures + [coverage])) if failures else ("writable", coverage)

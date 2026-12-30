@@ -98,6 +98,7 @@
     if (!press.attempted) window.RhineAudio?.cancelHold(press.target);
     if (press.preview) clearPreview(press.attempted ? 0 : progress);
     press = null;
+    delete root.dataset.rotationHold;
     rollback(progress);
   }
 
@@ -110,9 +111,8 @@
     if (press.preview) motif.previewLedger(1);
     const target = motif.rotate();
     press.attempted = Boolean(target);
-    if (target) {
-      hideRing();
-    }
+    if (target) hideRing();
+    else cancel();
   }
 
   function tick(time) {
@@ -163,6 +163,7 @@
       attempted: false,
       nextPulse: startedAt + PULSE_FIRST_MS,
     };
+    root.dataset.rotationHold = "";
     window.RhineAudio?.hold(press.target);
     if (reduced) {
       // 减弱动效：不画进度环、不发脉冲，只保留静态计时（仍 1000ms 切页）
@@ -196,6 +197,13 @@
   }
 
   hit.addEventListener('contextmenu', event => event.preventDefault());
+  window.addEventListener('keydown', event => {
+    if (press && event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    }
+  }, true);
   window.addEventListener('blur', cancel);
   document.addEventListener('visibilitychange', cancel);
   new MutationObserver(() => {

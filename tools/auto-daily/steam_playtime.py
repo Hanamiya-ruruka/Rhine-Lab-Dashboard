@@ -1,11 +1,14 @@
 """Read Steam playtime and resolve app names without using Steam credentials."""
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
 import re
-import tempfile
 import time
+from urllib.error import HTTPError
 from urllib.request import urlopen
+
+from atomic_io import atomic_text
 
 # 误判改一行即可：在集合中增删对应 App ID。
 STEAM_EXCLUDE_IDS = frozenset({
@@ -32,6 +35,7 @@ STEAM_LIVE_IDS = frozenset({
     "440",      # Team Fortress 2
 })
 _TOKEN = re.compile(r'\s+|//[^\n]*|"((?:[^"\\]|\\.)*)"|([{}])', re.DOTALL)
+_ESCAPES = {'"': '"', '\\': '\\', 'n': '\n', 't': '\t'}
 
 
 def parse_vdf(text):
@@ -47,15 +51,17 @@ def parse_vdf(text):
         offset = match.end()
         quoted, brace = match.groups()
         if quoted is not None:
-            value = re.sub(r'\\(["\\])', r'\1', quoted)
+            value = re.sub(r'\\(["\\nt])', lambda escape: _ESCAPES[escape[1]], quoted)
             if key is None:
                 key = value.casefold()
             else:
                 stack[-1][key] = value
                 key = None
         elif brace == "{" and key is not None:
-            child = {}
-            stack[-1][key] = child
+            child = stack[-1].get(key)
+            if not isinstance(child, dict):
+                child = {}
+                stack[-1][key] = child
             stack.append(child)
             key = None
         elif brace == "}" and key is None and len(stack) > 1:
@@ -188,8 +194,16 @@ def valid_name(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+class StoreUnavailable(Exception):
+    """The store did not provide a definitive result."""
+
+
+class StoreNameUnavailable(Exception):
+    """The store responded for this App ID but did not supply a usable name."""
+
+
 def store_details(appid):
-    """先取简中名，拿不到再退回默认语言（避免限流时把条目整条丢成无名）。"""
+    """Return None only when Steam confirms the app is unavailable."""
     for lang in ("schinese", None):
         suffix = f"&l={lang}" if lang else ""
         url = ("https://store.steampowered.com/api/appdetails"
@@ -197,32 +211,30 @@ def store_details(appid):
         try:
             with urlopen(url, timeout=4) as response:
                 entry = json.load(response)[appid]
-            details = entry["data"]
-            if entry["success"] and valid_name(details.get("name")):
+            success = entry.get("success")
+            if success is False:
+                if lang:
+                    return None
+                break
+            if success is not True:
+                raise StoreUnavailable
+            details = entry.get("data")
+            if isinstance(details, dict) and valid_name(details.get("name")):
                 return {"name": details["name"], "lang": lang or "default",
                         "type": details.get("type"),
                         "cats": details.get("categories", [])}
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            continue
-    return None
+        except HTTPError as exc:
+            exc.close()
+            if exc.code == 429:
+                raise
+            raise StoreUnavailable from exc
+        except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise StoreUnavailable from exc
+    raise StoreNameUnavailable
 
 
 def write_json_atomic(path, data):
-    """Use a unique temporary file so concurrent exports cannot mix bytes."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    stream = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
-                                         dir=path.parent, prefix=path.name + ".", suffix=".tmp",
-                                         delete=False)
-    temp = Path(stream.name)
-    try:
-        with stream:
-            json.dump(data, stream, ensure_ascii=False, allow_nan=False)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temp, path)
-    finally:
-        temp.unlink(missing_ok=True)
+    atomic_text(path, json.dumps(data, ensure_ascii=False, allow_nan=False) + "\n")
 
 
 def read_name_cache(path, notes):
@@ -258,6 +270,13 @@ def read_steam_playtime(cache_path, *, allow_network=True):
     libraries = steam_libraries(root)
     cache = read_name_cache(cache_path, notes)
     updates = {}
+    now = time.time()
+
+    def cooling(entry):
+        until = entry.get("retryAfter") if isinstance(entry, dict) else None
+        return type(until) in (int, float) and now < until <= now + 86400
+
+    allow_network = allow_network and not cooling(cache.get("_store"))
     rows = sorted(minutes.items(), key=lambda pair: (-sum(pair[1].values()), int(pair[0])))
     for appid, sources in rows:
         total = sum(sources.values())
@@ -271,14 +290,32 @@ def read_steam_playtime(cache_path, *, allow_network=True):
                 and valid_name(entry.get("name"))):
             name = entry["name"]
             stats["cacheHits"] += 1
-        elif allow_network:
+        elif allow_network and not cooling(entry):
             if stats["networkQueries"]:
                 time.sleep(0.25)
             stats["networkQueries"] += 1
-            fresh = store_details(appid)
-            if fresh:
-                updates[appid] = fresh
-                name = fresh["name"]
+            try:
+                fresh = store_details(appid)
+            except HTTPError as exc:
+                if exc.code != 429:
+                    raise
+                wait = (exc.headers or {}).get("Retry-After", "")
+                delay = min(86400, max(60, int(wait))) if re.fullmatch(r"[0-9]{1,6}", wait) else 3600
+                updates["_store"] = {"retryAfter": time.time() + delay}
+                notes.append("Steam store rate limited")
+                allow_network = False
+            except StoreUnavailable:
+                notes.append("Steam store temporarily unavailable")
+                stats["storeUnavailable"] = True
+                allow_network = False
+            except StoreNameUnavailable:
+                pass
+            else:
+                if fresh is None:
+                    updates[appid] = {"retryAfter": time.time() + 86400}
+                else:
+                    updates[appid] = fresh
+                    name = fresh["name"]
         if not valid_name(name) and valid_name(manifest):
             name = manifest
             stats["manifestHits"] += 1
@@ -307,7 +344,17 @@ def read_steam_playtime(cache_path, *, allow_network=True):
         steam[group].append(row)
     if updates:
         try:
-            write_json_atomic(cache_path, {**read_name_cache(cache_path, notes), **updates})
+            read_errors = []
+            existing = read_name_cache(cache_path, read_errors)
+            if read_errors:
+                notes.extend(read_errors)
+            else:
+                for key, value in updates.items():
+                    old = existing.get(key)
+                    if "retryAfter" in value and isinstance(old, dict) and valid_name(old.get("name")):
+                        continue
+                    existing[key] = value
+                write_json_atomic(cache_path, existing)
         except OSError:
             notes.append("cannot write Steam name cache")
     if not steam["accounts"]:

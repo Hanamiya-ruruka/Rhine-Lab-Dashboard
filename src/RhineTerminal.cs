@@ -21,8 +21,8 @@ using Microsoft.Web.WebView2.WinForms;
 // 版本基线：v1.0（2026-11-23 确立）。以后改动以 git tag v1.0 为基线递增。
 // 注意：RhineTerminal.Assistant.cs 里的 AssistantVersion（协议版本，当前 "3.0"）是接口契约，不要跟这里一起改。
 [assembly: System.Reflection.AssemblyTitle("Personal G Rhine Terminal")]
-[assembly: System.Reflection.AssemblyVersion("2.3.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.3.2.0")]
+[assembly: System.Reflection.AssemblyVersion("2.3.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.3.3.0")]
 
 public partial class RhineTerminal : Form
 {
@@ -42,6 +42,7 @@ public partial class RhineTerminal : Form
     bool ledgerLoaded, closeConfirmed, exitRequested;
     FormWindowState lastWindowState;
     bool fullscreen, startFullscreen;
+    readonly string webToken = Guid.NewGuid().ToString("N");
     NotifyIcon trayIcon;
     ContextMenuStrip trayMenu;
     string closeTicket;
@@ -76,12 +77,18 @@ public partial class RhineTerminal : Form
                 if (RecoverPortable()) return;
                 using (var window = new RhineTerminal())
                 {
-                    window.StartAssistantListener();
-                    try { Application.Run(window); }
+                    try
+                    {
+                        if (trial == null) window.StartAssistantListener();
+                        Application.Run(window);
+                    }
                     finally { window.StopAssistantListener(); }
                 }
             }
-            catch (Exception error) { MessageBox.Show(Ui("终端启动失败，原存档已保留。\r\n") + error.Message, WindowTitle); }
+            catch (Exception error) {
+                if (trial != null) Trace("TRIAL-START-ERR " + error.Message);
+                else MessageBox.Show(Ui("终端启动失败，原存档已保留。\r\n") + error.Message, WindowTitle);
+            }
             finally { mutex.ReleaseMutex(); }
         }
     }
@@ -151,7 +158,7 @@ public partial class RhineTerminal : Form
         }
         BackColor = Color.FromArgb(244, 244, 240);
 
-        view = new WebView2();
+        view = new WebView2 { Enabled = trial == null };
         view.Dock = DockStyle.Fill;
         Controls.Add(view);
 
@@ -165,6 +172,8 @@ public partial class RhineTerminal : Form
         FormClosing += OnFormClosing;
         FormClosed += (sender, args) =>
         {
+            if (!installing && packageId != null && download != null && download.IsCompleted)
+                Portable.CleanJob(root, packageId);
             if (trayIcon != null) trayIcon.Dispose();
             if (trayMenu != null) trayMenu.Dispose();
         };
@@ -235,7 +244,7 @@ public partial class RhineTerminal : Form
                     try { File.WriteAllText(control + ".stop", ""); }
                     catch (Exception error) { Trace("SESSION-STOP-ERR " + error.Message); }
                 }
-                if (pendingTarget == null) SaveWindowState();
+                if (trial == null && pendingTarget == null) SaveWindowState();
             }
         }
         if (RestoreMessage != 0 && message.Msg == (int)RestoreMessage)
@@ -257,7 +266,8 @@ public partial class RhineTerminal : Form
     {
         if (!Directory.Exists(webDir))
         {
-            MessageBox.Show(Ui("缺少界面目录：\r\n") + webDir, WindowTitle);
+            if (trial != null) Trace("TRIAL-WEB-ERR " + webDir);
+            else MessageBox.Show(Ui("缺少界面目录：\r\n") + webDir, WindowTitle);
             RequestExit();
             return;
         }
@@ -269,6 +279,14 @@ public partial class RhineTerminal : Form
             CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder, options);
             await view.EnsureCoreWebView2Async(environment);
             CoreWebView2 core = view.CoreWebView2;
+            view.AllowExternalDrop = false;
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                "if (window === window.top && location.href === 'https://" + VirtualHost +
+                "/index.html') Object.defineProperty(window, 'rhineWebToken', {value:'" + webToken + "'});");
+            core.NavigationStarting += (sender, nav) => {
+                if (nav.Uri != "https://" + VirtualHost + "/index.html") nav.Cancel = true;
+            };
+            core.NewWindowRequested += (sender, popup) => { popup.Handled = true; };
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDevToolsEnabled = !Portable.Eligible(root);
@@ -277,7 +295,7 @@ public partial class RhineTerminal : Form
             core.AddWebResourceRequestedFilter("https://" + VirtualHost + "/*", CoreWebView2WebResourceContext.All);
             core.WebResourceRequested += OnResourceRequested;
             core.NavigationCompleted += (s,e) => { sentVisible = null; SyncWindowVisibility(); SyncFullscreen(); };
-            core.WebMessageReceived += (sender, args) =>
+            core.WebMessageReceived += async (sender, args) =>
             {
                 if (args.Source != "https://" + VirtualHost + "/index.html") return;
                 string message;
@@ -286,7 +304,8 @@ public partial class RhineTerminal : Form
                 const string languagePrefix = "rhine:language:";
                 if (message != null && message.StartsWith(languagePrefix, StringComparison.Ordinal))
                 {
-                    SyncLanguage(message.Substring(languagePrefix.Length));
+                    if ((trial == null || await trialCommit.Task) && !IsDisposed)
+                        SyncLanguage(message.Substring(languagePrefix.Length));
                     return;
                 }
                 if (message == "rhine:toggle-fullscreen") { SetFullscreen(!fullscreen); return; }
@@ -302,7 +321,8 @@ public partial class RhineTerminal : Form
         catch (Exception error)
         {
             if (IsDisposed || exitRequested) return;
-            MessageBox.Show(Ui("界面初始化失败：\r\n") + error.Message, WindowTitle);
+            if (trial != null) Trace("TRIAL-WEB-ERR " + error.Message);
+            else MessageBox.Show(Ui("界面初始化失败：\r\n") + error.Message, WindowTitle);
             RequestExit();
         }
     }
@@ -318,6 +338,8 @@ public partial class RhineTerminal : Form
             CoreWebView2Deferral deferral = args.GetDeferral();
             HandleApiAsync(args, deferral);
         }
+        else if (path.TrimStart('/').Equals("data/playtime.json", StringComparison.OrdinalIgnoreCase))
+            ServePlaytimeAsync(args, args.GetDeferral());
         else ServeStatic(args, path);
     }
 
@@ -347,10 +369,7 @@ public partial class RhineTerminal : Form
             string relative = path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
             if (relative.Length == 0) relative = "index.html";
             string full = Path.GetFullPath(Path.Combine(webDir, relative));
-            bool playtime = relative.Equals(@"data\playtime.json", StringComparison.OrdinalIgnoreCase);
-            if (playtime && (options.watcher || dataDir != homeDir || File.Exists(Path.Combine(dataDir, "playtime.json"))))
-                full = Path.Combine(dataDir, "playtime.json");
-            if ((!playtime && !full.StartsWith(Path.GetFullPath(webDir) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) || !File.Exists(full))
+            if (!full.StartsWith(Path.GetFullPath(webDir) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
             {
                 args.Response = BuildRawResponse(404, "text/plain; charset=utf-8", utf8.GetBytes("Not Found"));
                 return;
@@ -366,11 +385,159 @@ public partial class RhineTerminal : Form
         }
     }
 
+    async void ServePlaytimeAsync(CoreWebView2WebResourceRequestedEventArgs args, CoreWebView2Deferral deferral)
+    {
+        try {
+            var path = Path.Combine(dataDir, "playtime.json");
+            var fallback = !options.watcher && dataDir == homeDir ? Path.Combine(webDir, "data", "playtime.json") : null;
+            var snapshot = await Task.Run(() => ReadReplaceableFile(path) ??
+                (fallback == null ? null : ReadReplaceableFile(fallback)));
+            args.Response = snapshot == null
+                ? BuildRawResponse(404, "text/plain; charset=utf-8", utf8.GetBytes("Not Found"))
+                : BuildRawResponse(200, MimeTypes[".json"], snapshot);
+        } catch (Exception error) {
+            Trace("STATIC-ERR /data/playtime.json " + error.Message);
+            try { args.Response = BuildRawResponse(500, "text/plain; charset=utf-8", utf8.GetBytes(error.Message)); } catch { }
+        } finally { deferral.Complete(); }
+    }
+
+    // Windows can briefly block an atomic rename or report access denied while a file is delete-pending.
+    // Keep the budget short for callers that must finish synchronously on the UI thread.
+    static T RetryFileAccess<T>(Func<T> operation, bool retryMissing = false)
+    {
+        var elapsed = Stopwatch.StartNew();
+        for (int delay = 5; ; delay = Math.Min(delay * 2, 25)) {
+            try { return operation(); }
+            catch (Exception ex) {
+                int code = ex.HResult & 0xffff;
+                bool missing = retryMissing && ex is FileNotFoundException;
+                if (!missing && (!(ex is IOException || ex is UnauthorizedAccessException) ||
+                    (code != 5 && code != 32 && code != 33))) throw;
+                int budget = missing ? 20 : 200;
+                int remaining = budget - (int)elapsed.ElapsedMilliseconds;
+                if (remaining <= 0) throw;
+                Thread.Sleep(Math.Min(delay, remaining));
+            }
+        }
+    }
+
+    static T ReadSnapshot<T>(string path, Func<FileStream,T> read, bool retryMissing = true)
+    {
+        try {
+            return RetryFileAccess(() => {
+                using (var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    return read(input);
+            }, retryMissing);
+        } catch (FileNotFoundException) { return default(T); }
+    }
+
+    internal static byte[] ReadReplaceableFile(string path)
+    {
+        try {
+            return ReadSnapshot(path, input => {
+                using (var data = new MemoryStream()) {
+                    input.CopyTo(data);
+                    return data.ToArray();
+                }
+            });
+        } catch (DirectoryNotFoundException) { return null; }
+    }
+
+    static string ReadSnapshotText(string path)
+    {
+        return ReadSnapshot(path, ReadSnapshotContents);
+    }
+
+    static string ReadOptionalSnapshotText(string path, bool retryMissing = false)
+    {
+        try { return ReadSnapshot(path, ReadSnapshotContents, retryMissing); }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    static string ReadSnapshotContents(FileStream input)
+    {
+        using (var reader = new StreamReader(input, utf8, true, 1024, true)) return reader.ReadToEnd();
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool GetFileTime(Microsoft.Win32.SafeHandles.SafeFileHandle handle,
+        IntPtr creationTime, IntPtr accessTime, out System.Runtime.InteropServices.ComTypes.FILETIME writeTime);
+
+    static DateTime SnapshotWriteTimeUtc(FileStream input)
+    {
+        System.Runtime.InteropServices.ComTypes.FILETIME written;
+        if (!GetFileTime(input.SafeFileHandle, IntPtr.Zero, IntPtr.Zero, out written))
+            throw new IOException("GetFileTime", Marshal.GetHRForLastWin32Error());
+        return DateTime.FromFileTimeUtc(((long)written.dwHighDateTime << 32) | (uint)written.dwLowDateTime);
+    }
+
+    static bool MonitorEditExists(string path)
+    {
+        try { RetryFileAccess(() => File.GetAttributes(path)); return true; }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
+
+    bool CurrentMonitor(Process worker, string workerControl)
+    {
+        return worker != null && worker == watcherProcess && workerControl != null &&
+            workerControl == control && !worker.HasExited;
+    }
+
+    static bool FreshMonitorSnapshot(string path)
+    {
+        try { return ReadSnapshot(path, input => DateTime.UtcNow - SnapshotWriteTimeUtc(input) <= TimeSpan.FromSeconds(35)); }
+        catch (DirectoryNotFoundException) { return false; }
+    }
+
+    async Task<ApiResult> MonitorRequest(string method, string body)
+    {
+        var worker = watcherProcess;
+        string workerControl = control;
+        string snapshot = workerControl + ".monitor", edit = workerControl + ".edit";
+        if (method == "POST")
+        {
+            if (!CurrentMonitor(worker, workerControl) || MonitorEditExists(edit) ||
+                !FreshMonitorSnapshot(snapshot) ||
+                !CurrentMonitor(worker, workerControl))
+                return ApiResult.Fail(409, "Watcher unavailable or busy");
+            if (body.Length > 4096 || !(Json().DeserializeObject(body) is Dictionary<string, object>))
+                return ApiResult.Fail(400, "Invalid correction");
+            try { WriteAtomic(edit, body, false); }
+            catch (IOException error) {
+                int code = error.HResult & 0xffff;
+                if (code != 80 && code != 183) throw;
+                return ApiResult.Fail(409, "Watcher unavailable or busy");
+            }
+            return ApiResult.Ok("{}");
+        }
+        bool pending = false;
+        string data = null;
+        if (CurrentMonitor(worker, workerControl))
+        {
+            try {
+                var read = await Task.Run(() => {
+                    // The watcher publishes the result before removing the request.
+                    bool waiting = MonitorEditExists(edit);
+                    return new { waiting, data = ReadOptionalSnapshotText(snapshot, true) };
+                });
+                pending = read.waiting;
+                data = read.data;
+            } catch (Exception error) {
+                if (!(error is IOException || error is UnauthorizedAccessException) ||
+                    CurrentMonitor(worker, workerControl)) throw;
+            }
+        }
+        bool running = CurrentMonitor(worker, workerControl);
+        return ApiResult.Ok(Json().Serialize(new { running, pending = running && pending,
+            data = !running || data == null ? null : Json().DeserializeObject(data) }));
+    }
+
     CoreWebView2WebResourceResponse BuildRawResponse(int status, string contentType, byte[] payload)
     {
         MemoryStream stream = new MemoryStream(payload);
-        liveResponses.Add(stream);
-        if (liveResponses.Count > 512) liveResponses.RemoveRange(0, 256);
+
         string headers = "Content-Type: " + contentType + Environment.NewLine + "Cache-Control: no-store";
         return view.CoreWebView2.Environment.CreateWebResourceResponse(stream, status, status == 200 ? "OK" : "Error", headers);
     }
@@ -399,7 +566,7 @@ public partial class RhineTerminal : Form
         catch { }
     }
 
-    static readonly List<MemoryStream> liveResponses = new List<MemoryStream>();
+
 
     async void HandleApiAsync(CoreWebView2WebResourceRequestedEventArgs args, CoreWebView2Deferral deferral)
     {
@@ -409,10 +576,10 @@ public partial class RhineTerminal : Form
             Trace("REQ " + args.Request.Method + " " + args.Request.Uri);
             string absolutePath = new Uri(args.Request.Uri).AbsolutePath;   // /api/xxx
             string route = absolutePath.Substring(5);
-            if ((route == "monitor" || route == "terminal" || route == "storage" || route == "updates") &&
-                (view.CoreWebView2.Source != "https://" + VirtualHost + "/index.html" ||
+            if (view.CoreWebView2.Source != "https://" + VirtualHost + "/index.html" ||
                  !args.Request.Headers.Contains("X-Desktop-Token") ||
-                 args.Request.Headers.GetHeader("X-Desktop-Token") != "index.html"))
+                 args.Request.Headers.GetHeader("X-Desktop-Token") != webToken ||
+                 (args.Request.Headers.Contains("Origin") && args.Request.Headers.GetHeader("Origin") != "https://" + VirtualHost))
                 throw new InvalidOperationException(Ui("只能从终端设置执行此操作"));
             string method = args.Request.Method;
             string body = ReadBody(args.Request);
@@ -463,6 +630,7 @@ public partial class RhineTerminal : Form
     {
         Stream content = request.Content;
         if (content == null) return "";
+        using (content)
         using (MemoryStream buffer = new MemoryStream())
         {
             content.CopyTo(buffer);
@@ -477,26 +645,12 @@ public partial class RhineTerminal : Form
 
     async Task<ApiResult> DispatchAsync(string route, string method, string body, string revisionHeader)
     {
+        // Boot already queues an automatic save. Apply it only after the updater
+        // commits, while still allowing the reads needed to render and report ready.
+        if (trial != null && method != "GET" && !await trialCommit.Task)
+            return ApiResult.Fail(503, "Update trial aborted");
         if (route == "updates") return await UpdateRequest(method, body);
-        if (route == "monitor")
-        {
-            bool running = watcherProcess != null && !watcherProcess.HasExited && control != null;
-            string snapshot = control + ".monitor", pending = control + ".edit";
-            if (method == "POST")
-            {
-                if (!running || !File.Exists(snapshot) || File.Exists(pending) ||
-                    DateTime.UtcNow - File.GetLastWriteTimeUtc(snapshot) > TimeSpan.FromSeconds(35))
-                    return ApiResult.Fail(409, "Watcher unavailable or busy");
-                if (body.Length > 4096 || !(Json().DeserializeObject(body) is Dictionary<string, object>))
-                    return ApiResult.Fail(400, "Invalid correction");
-                File.WriteAllText(pending + ".tmp", body);
-                File.Move(pending + ".tmp", pending);
-                return ApiResult.Ok("{}");
-            }
-            string data = running && File.Exists(snapshot) ? File.ReadAllText(snapshot) : "null";
-            return ApiResult.Ok(Json().Serialize(new { running, pending = running && File.Exists(pending),
-                data = Json().DeserializeObject(data) }));
-        }
+        if (route == "monitor") return await MonitorRequest(method, body);
         if (route == "terminal" && method == "GET") return TerminalStatus();
         if (route == "terminal" && method == "POST") return await ChangeOptions(body);
         if (route == "storage" && method == "POST") return await StorageAction(body);
@@ -533,9 +687,8 @@ public partial class RhineTerminal : Form
     {
         lock (dataLock)
         {
-            string raw;
-            try { raw = File.ReadAllText(stateFile, utf8); }
-            catch (FileNotFoundException) { return null; }
+            string raw = ReadSnapshotText(stateFile);
+            if (raw == null) return null;
             ValidateState(raw);
             return raw;
         }
@@ -644,9 +797,8 @@ public partial class RhineTerminal : Form
 
     static T ReadOptionalJson<T>(string path) where T : class
     {
-        string raw;
-        try { raw = File.ReadAllText(path, utf8); }
-        catch (FileNotFoundException) { return null; }
+        string raw = ReadSnapshotText(path);
+        if (raw == null) return null;
 
         try
         {
@@ -685,17 +837,16 @@ public partial class RhineTerminal : Form
             ledgerLoaded = false;
             try
             {
-                string raw = File.ReadAllText(ledgerFile, utf8);
+                string raw = ReadSnapshotText(ledgerFile);
+                if (raw == null) {
+                    ledgerLoaded = true;
+                    return ApiResult.Ok("{\"status\":\"missing\",\"ledger\":null}");
+                }
                 var ledger = Json().DeserializeObject(raw) as Dictionary<string, object>;
                 if (ledger == null || !ledger.ContainsKey("transactions") || !(ledger["transactions"] is object[]))
                     throw new InvalidDataException(Ui("账本格式无效"));
                 ledgerLoaded = true;
                 return ApiResult.Ok("{\"status\":\"loaded\",\"ledger\":" + raw + "}");
-            }
-            catch (FileNotFoundException)
-            {
-                ledgerLoaded = true;
-                return ApiResult.Ok("{\"status\":\"missing\",\"ledger\":null}");
             }
             catch (Exception error)
             {
@@ -720,7 +871,10 @@ public partial class RhineTerminal : Form
             try
             {
                 // 每次落盘前把上一版留成 ledger.json.bak —— 误删/误改可回退一版
-                if (File.Exists(ledgerFile)) File.Copy(ledgerFile, ledgerFile + ".bak", true);
+                if (File.Exists(ledgerFile)) RetryFileAccess(() => {
+                    File.Copy(ledgerFile, ledgerFile + ".bak", true);
+                    return true;
+                });
                 WriteAtomic(ledgerFile, body);
             }
             catch (Exception error) { Trace("LEDGER-WRITE-ERR " + error.Message); return ApiResult.Fail(500, error.Message); }
@@ -728,15 +882,97 @@ public partial class RhineTerminal : Form
         return ApiResult.Ok("{\"ok\":true}");
     }
 
-    static void WriteAtomic(string path, string content)
+    static void WriteAtomic(string path, string content, bool replaceExisting = true)
     {
-        string temp = path + ".tmp";
-        File.WriteAllText(temp, content, utf8);
-        if (File.Exists(path)) File.Replace(temp, path, null);
-        else File.Move(temp, path);
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try {
+            File.WriteAllText(temp, content, utf8);
+            RetryFileAccess(() => {
+                if (replaceExisting && File.Exists(path)) File.Replace(temp, path, null);
+                else File.Move(temp, path);
+                return true;
+            });
+        } finally {
+            try { File.Delete(temp); }
+            catch (IOException error) { Trace("SAVE-CLEANUP " + error.Message); }
+            catch (UnauthorizedAccessException error) { Trace("SAVE-CLEANUP " + error.Message); }
+        }
     }
 
     // ── 系统动作 ─────────────────────────────────────────────────────────
+
+    static DriveType LaunchDrive(string path)
+    {
+        if (String.IsNullOrWhiteSpace(path) ||
+            !System.Text.RegularExpressions.Regex.IsMatch(path, @"\A[A-Za-z]:[\\/]")) return DriveType.Unknown;
+        return new DriveInfo(path.Substring(0,1)).DriveType;
+    }
+
+    static bool LocalLaunchPath(string path)
+    {
+        var drive = LaunchDrive(path);
+        return drive == DriveType.Fixed || drive == DriveType.Removable;
+    }
+
+    static bool ValidShortcutPath(string path)
+    {
+        return LocalLaunchPath(path) && path.IndexOfAny(Path.GetInvalidPathChars()) < 0 &&
+            path.IndexOfAny(new[] { ':', '*', '?' }, 2) < 0;
+    }
+
+    static void RequireLaunchFile(string path)
+    {
+        var drive = LaunchDrive(path);
+        if (drive != DriveType.Fixed && drive != DriveType.Removable && drive != DriveType.NoRootDirectory)
+            throw new InvalidDataException(Ui("请填写完整的程序路径"));
+        if (drive == DriveType.NoRootDirectory || !File.Exists(path))
+            throw new FileNotFoundException(Ui("启动文件不存在，请在设置中重新选择"));
+    }
+
+    // Read the local shortcut while holding it stable, then launch its checked executable.
+    static ProcessStartInfo LocalLaunch(string path)
+    {
+        RequireLaunchFile(path);
+        string args = "", work = "";
+        bool runAs = false;
+        bool shortcut = String.Equals(Path.GetExtension(path), ".lnk", StringComparison.OrdinalIgnoreCase);
+        string invalidPath = Ui(shortcut ? "快捷方式无效，请在设置中重新选择" : "请填写完整的程序路径");
+        if (shortcut) {
+            using (var reader = new BinaryReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))) {
+                // Shell Link Header and SLDF_RUNAS_USER from MS-SHLLINK.
+                if (reader.BaseStream.Length < 76 || reader.ReadUInt32() != 76 ||
+                    new Guid(reader.ReadBytes(16)) != new Guid("00021401-0000-0000-c000-000000000046"))
+                    throw new InvalidDataException(invalidPath);
+                runAs = (reader.ReadUInt32() & 0x2000) != 0;
+                object shell = null, link = null;
+                try {
+                    shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+                    link = shell.GetType().InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod,
+                        null, shell, new object[] { path });
+                    Func<string,string> read = key => Convert.ToString(link.GetType().InvokeMember(key,
+                        System.Reflection.BindingFlags.GetProperty, null, link, null));
+                    path = Environment.ExpandEnvironmentVariables(read("TargetPath"));
+                    work = Environment.ExpandEnvironmentVariables(read("WorkingDirectory"));
+                    args = read("Arguments");
+                } catch (Exception error) {
+                    if (!(error is COMException || error is System.Reflection.TargetInvocationException ||
+                        error is ArgumentException || error is UnauthorizedAccessException || error is BadImageFormatException))
+                        throw;
+                    throw new InvalidDataException(invalidPath, error);
+                } finally {
+                    if (link != null) Marshal.FinalReleaseComObject(link);
+                    if (shell != null) Marshal.FinalReleaseComObject(shell);
+                }
+            }
+            if (!ValidShortcutPath(path) || (work.Length > 0 && !ValidShortcutPath(work)))
+                throw new InvalidDataException(invalidPath);
+        }
+        if (!String.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(invalidPath);
+        RequireLaunchFile(path);
+        return new ProcessStartInfo(path, args) { UseShellExecute = true, Verb = runAs ? "runas" : "",
+            WorkingDirectory = work.Length > 0 ? work : Path.GetDirectoryName(path) };
+    }
 
     ApiResult Launch(string body)
     {
@@ -773,21 +1009,16 @@ public partial class RhineTerminal : Form
         {
             ProcessStartInfo start = new ProcessStartInfo();
             start.UseShellExecute = true;
-            if (System.Text.RegularExpressions.Regex.IsMatch(target, "^steam://(?:rungameid|run)/[0-9]+/?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            if (System.Text.RegularExpressions.Regex.IsMatch(target, "^steam://(?:rungameid|run)/[0-9]+/?\\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             {
                 start.FileName = target;
             }
             else
             {
                 target = Environment.ExpandEnvironmentVariables(target.Trim().Trim('"'));
-                if (!Path.IsPathRooted(target)) return ApiResult.Fail(400, Ui("请填写完整的程序路径"));
-                string ext = Path.GetExtension(target).ToLowerInvariant();
-                if (ext != ".exe" && ext != ".lnk") return ApiResult.Fail(400, Ui("请选择 .exe 程序、.lnk 快捷方式或 Steam 启动链接"));
-                if (!File.Exists(target)) return ApiResult.Fail(400, Ui("启动文件不存在，请在设置中重新选择"));
-                start.FileName = target;
-                if (ext == ".exe") start.WorkingDirectory = Path.GetDirectoryName(target);
+                start = LocalLaunch(target);
             }
-            Process.Start(start);
+            using (Process.Start(start)) { }
         }
         catch (Exception error)
         {
@@ -819,9 +1050,10 @@ public partial class RhineTerminal : Form
         bool applied = false;
         try
         {
-            if (File.Exists(windowStateFile))
+            string raw = ReadOptionalSnapshotText(windowStateFile);
+            if (raw != null)
             {
-                Dictionary<string, object> saved = Json().DeserializeObject(File.ReadAllText(windowStateFile, utf8)) as Dictionary<string, object>;
+                Dictionary<string, object> saved = Json().DeserializeObject(raw) as Dictionary<string, object>;
                 if (saved != null)
                 {
                     Rectangle bounds = new Rectangle(
@@ -907,6 +1139,12 @@ public partial class RhineTerminal : Form
         return sessionDecision != null ? sessionDecision.Task : Task.FromResult(sessionEnding || IsDisposed);
     }
 
+    static void TraceCloseScriptFailure(Task task)
+    {
+        task.ContinueWith(t => Trace("CLOSE-SCRIPT-ERR " + t.Exception.GetBaseException().Message),
+            TaskContinuationOptions.OnlyOnFaulted);
+    }
+
     async void OnFormClosing(object sender, FormClosingEventArgs e)
     {
         if (e.CloseReason == CloseReason.WindowsShutDown || sessionEnding)
@@ -916,6 +1154,12 @@ public partial class RhineTerminal : Form
             if (!sessionEnding && sessionDecision == null)
                 sessionDecision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             e.Cancel = false;
+            return;
+        }
+        if (trial != null) {
+            // No editor writes or Watcher are active before the updater commits.
+            exitRequested = true;
+            trialCommit.TrySetResult(false);
             return;
         }
         if (storageBusy || optionsBusy) { e.Cancel = true; return; }
@@ -938,7 +1182,10 @@ public partial class RhineTerminal : Form
                 var core = view.CoreWebView2;
                 var started = core.ExecuteScriptAsync("typeof prepareTerminalClose === 'function' && (prepareTerminalClose('" + closeTicket + "'), true)");
                 var deadline = Task.Delay(20000);
-                if (await Task.WhenAny(started, deadline) == deadline) throw new TimeoutException();
+                if (await Task.WhenAny(started, deadline) == deadline) {
+                    TraceCloseScriptFailure(started);
+                    throw new TimeoutException();
+                }
                 var result = await started;
                 // Before the page scripts initialize, there are no pending edits.
                 if (result != "false" && (result != "true" ||
@@ -950,7 +1197,7 @@ public partial class RhineTerminal : Form
                 if (await SessionTakesOver()) return;
                 if (pendingTarget != null) SaveWindowState();
                 CommitDirectoryChange();
-                if (installing) StartHelper(root,packageId,packageTag);
+                if (installing) StartInstall();
                 closeConfirmed = true;
                 BeginInvoke(new Action(Close));
             }
@@ -965,7 +1212,11 @@ public partial class RhineTerminal : Form
                 if (await SessionTakesOver()) return;
                 pendingSource = pendingTarget = null;
                 Enabled = true;
-                try { await view.CoreWebView2.ExecuteScriptAsync("window.terminalClosing = false; window.resetExitButton?.()"); } catch { }
+                try {
+                    var reset = view.CoreWebView2.ExecuteScriptAsync("window.terminalClosing = false; window.resetExitButton?.()");
+                    if (await Task.WhenAny(reset, Task.Delay(2000)) == reset) await reset;
+                    else TraceCloseScriptFailure(reset);
+                } catch { }
                 if (await SessionTakesOver()) return;
                 RestoreFromTray();
                 MessageBox.Show(this, Ui("保存或切换未完成，窗口已保留。\r\n") + closeFailure, WindowTitle);
@@ -1033,12 +1284,10 @@ public partial class RhineTerminal : Form
         // 首次运行：把旧版（外部 Edge 版）的存档复制过来，不动原件
         if (File.Exists(stateFile)) return;
         if (!Directory.Exists(oldDataDir)) return;
-        string[] names = new string[] { "state.json", "daily-log.json", "prefs.json" };
-        for (int i = 0; i < names.Length; i++)
+        foreach (string name in new[] { "daily-log.json", "prefs.json", "state.json" })
         {
-            string from = Path.Combine(oldDataDir, names[i]);
-            if (!File.Exists(from)) continue;
-            try { File.Copy(from, Path.Combine(dataDir, names[i]), false); } catch { }
+            if (File.Exists(Path.Combine(dataDir, name))) continue;
+            try { CopyChecked(oldDataDir, dataDir, name); } catch { }
         }
     }
 }

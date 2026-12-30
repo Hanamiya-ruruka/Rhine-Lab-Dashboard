@@ -94,20 +94,47 @@ try { $endpointJson = [IO.File]::ReadAllText($connectionFile) }
 catch { Fail 'connection_error' '无法读取小助手连接信息，请重新打开小助手' }
 try { $endpoint = ConvertFrom-Json -InputObject $endpointJson }
 catch { Fail 'invalid_connection' '本地连接信息无效，请重新打开小助手' }
-if ($endpoint.port -notmatch '\A[0-9]{1,5}\z' -or $endpoint.token -cnotmatch '\A[a-f0-9]{32}\z') { Fail 'invalid_connection' '本地连接信息无效，请重新打开小助手' }
+$processId = 0
+if ($endpointJson.TrimStart().StartsWith('[') -or $endpoint -isnot [pscustomobject] -or
+    $endpoint.pid -is [array] -or
+    ($null -ne $endpoint.pid -and (-not [int]::TryParse([string]$endpoint.pid, [ref]$processId) -or $processId -le 0)) -or
+    $endpoint.port -is [array] -or $endpoint.token -isnot [string] -or $endpoint.port -notmatch '\A[0-9]{1,5}\z' -or $endpoint.token -cnotmatch '\A[a-f0-9]{32}\z') { Fail 'invalid_connection' '本地连接信息无效，请重新打开小助手' }
 $portNumber = [int]$endpoint.port
 $desktopToken = [string]$endpoint.token
 if ($portNumber -lt 20000 -or $portNumber -gt 65000) { Fail 'invalid_connection' '本地连接端口无效' }
 # 进程可能崩过：发现文件还在但 pid 已死，直接判 not_running，别去撞连接
 if ($endpoint.pid) {
-    $alive = $null -ne (Get-Process -Id ([int]$endpoint.pid) -ErrorAction SilentlyContinue)
+    $alive = $null -ne (Get-Process -Id $processId -ErrorAction SilentlyContinue)
     if (-not $alive) { Fail 'not_running' '小助手已退出（发现文件是上次残留），请重新打开' }
 }
 $address = "http://127.0.0.1:${portNumber}/"
 try {
     $body = [Text.Encoding]::UTF8.GetBytes(($request | ConvertTo-Json -Compress))
     # Keep the connection URL and token inside this helper; output only operation results.
-    $response = Invoke-RestMethod -Uri ($address + 'api/assistant/command') -Method Post -Headers @{'X-Desktop-Token'=$desktopToken} -ContentType 'application/json; charset=utf-8' -Body $body -TimeoutSec 40
+    Add-Type -AssemblyName System.Net.Http
+    $handler = [System.Net.Http.HttpClientHandler]::new()
+    $handler.UseProxy = $false
+    $handler.AllowAutoRedirect = $false
+    $client = [System.Net.Http.HttpClient]::new($handler)
+    try {
+        $client.Timeout = [TimeSpan]::FromSeconds(40)
+        $client.DefaultRequestHeaders.Add('X-Desktop-Token', $desktopToken)
+        $content = [System.Net.Http.ByteArrayContent]::new($body)
+        $content.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::Parse('application/json; charset=utf-8')
+        $reply = $client.PostAsync(($address + 'api/assistant/command'), $content).GetAwaiter().GetResult()
+        if ([int]$reply.StatusCode -ge 300 -and [int]$reply.StatusCode -lt 400) { throw 'Unexpected redirect' }
+        $response = ConvertFrom-Json -InputObject ($reply.Content.ReadAsStringAsync().GetAwaiter().GetResult())
+        if (-not $reply.IsSuccessStatusCode -and $response.error -is [string]) {
+            Fail 'request_failed' $response.error
+        }
+        if ($response.ok -isnot [bool] -or (-not $reply.IsSuccessStatusCode -and $response.ok)) {
+            throw 'Invalid error response'
+        }
+    } finally {
+        if ($reply) { $reply.Dispose() }
+        if ($content) { $content.Dispose() }
+        $client.Dispose()
+    }
     $response | ConvertTo-Json -Compress -Depth 15
     if ($response.ok -ne $true) { exit 1 }
 } catch {

@@ -8,6 +8,7 @@ const RhineI18n = (() => {
   // Keep native dialogs and the tray in sync, including upgrades from web-only builds.
   window.chrome?.webview?.postMessage?.('rhine:language:' + (english || japanese ? language : 'zh-CN'));
   const en = {
+    "*** 是占位名，请使用其他名称。": "*** is reserved. Choose another name.",
     "一键更新": "Update now",
     "重启并安装": "Restart and install",
     "下载并校验中": "Downloading and verifying",
@@ -58,10 +59,19 @@ const RhineI18n = (() => {
     "· 保存后取消不匹配的筛选": "· Clears incompatible filters on save",
     "IDLE · 勾选任意游戏的「日常」即写入日志": "IDLE · Check in to start the log",
     "部分记录，": "Partial history, ",
-    "，近 7 日": ", last 7 days ",
-    "，近 30 日": ", last 30 days ",
-    "，活跃": ", active ",
+    "，近 7 日": ", last 7 days",
+    "，近 30 日": ", last 30 days",
+    "，活跃": ", active",
     "新游戏": "New game",
+    "已记录": "Recorded ",
+    "账本有未保存的输入，请重试或取消": "Retry or cancel the unsaved ledger entry.",
+    "账本写入未确认，请核对记录后重试": "Ledger write unconfirmed. Check the records before retrying.",
+    "账本读取失败，请重试": "Unable to read the ledger. Try again.",
+    "请提供有效的游戏名称（1到64个字符）": "Enter a game name of 1–64 characters.",
+    "消费类别必须为：氪金、大小月卡/通行证、本体买断 或 DLC/扩展包": "Select a valid purchase category.",
+    "请提供有效的消费内容（1到120个字符）": "Enter a description of 1–120 characters.",
+    "金额必须为大于0且最多两位小数的有效数字": "Enter a positive amount with up to two decimal places.",
+    "消费日期必须为有效的YYYY-MM-DD日期": "Use a valid date in YYYY-MM-DD format.",
     "游戏档案": "Game archive",
     "全部游戏": "All games",
     "日常未完成": "Pending",
@@ -262,6 +272,8 @@ const RhineI18n = (() => {
     "未命名": "Untitled",
     "暂无游戏。点击「添加游戏」建立档案。": "Select Add game to create a profile.",
     "浏览程序需要桌面版，请手动填写路径。": "Enter a path manually or browse in the desktop app.",
+    "正在读取本地档案": "Loading local archive",
+    "长按 1.8 秒 · 时长档案": "Hold 1.8 s · Playtime",
     "正在选择程序…": "Choosing file…",
     "请填写游戏名称": "Enter a game title.",
     "请填写游戏本体的进程名，例如 Game.exe": "Enter the game process name, e.g. Game.exe.",
@@ -389,9 +401,9 @@ const RhineI18n = (() => {
     "临时调阅 ·": "Preview ·",
     "已追踪": "Tracked",
     "时长排名 · 前": "Top",
-    "占总时长": "Total share ",
+    "占总时长": "Total share",
     "其余": "Other",
-    "共": "Total ",
+    "共": "Total",
     "等待追踪数据恢复": "Waiting for tracked games",
     "暂无时长记录": "No playtime yet",
     "等待审计事件": "Waiting for events",
@@ -495,6 +507,7 @@ const RhineI18n = (() => {
     "切换语言失败，请确认数据已保存。": "Cannot switch languages. Check that your data has been saved."
   };
   const ja = {
+    "*** 是占位名，请使用其他名称。": "*** は予約済みです。別の名前を入力してください。",
     "一键更新": "今すぐ更新",
     "重启并安装": "再起動してインストール",
     "下载并校验中": "ダウンロード・検証中",
@@ -549,6 +562,15 @@ const RhineI18n = (() => {
     "，近 30 日": "、過去30日間",
     "，活跃": "、プレイ日数",
     "新游戏": "新しいゲーム",
+    "已记录": "記録済み",
+    "账本有未保存的输入，请重试或取消": "未保存の入力を再試行するかキャンセルしてください。",
+    "账本写入未确认，请核对记录后重试": "保存を確認できません。記録を確認してから再試行してください。",
+    "账本读取失败，请重试": "支出を読み込めません。再試行してください。",
+    "请提供有效的游戏名称（1到64个字符）": "ゲーム名は1～64文字で入力してください。",
+    "消费类别必须为：氪金、大小月卡/通行证、本体买断 或 DLC/扩展包": "有効な購入カテゴリを選択してください。",
+    "请提供有效的消费内容（1到120个字符）": "内容は1～120文字で入力してください。",
+    "金额必须为大于0且最多两位小数的有效数字": "正の金額を小数点以下2桁以内で入力してください。",
+    "消费日期必须为有效的YYYY-MM-DD日期": "有効な日付をYYYY-MM-DD形式で入力してください。",
     "游戏档案": "ゲーム情報",
     "全部游戏": "すべてのゲーム",
     "日常未完成": "デイリー未完了",
@@ -749,6 +771,8 @@ const RhineI18n = (() => {
     "未命名": "名称未設定",
     "暂无游戏。点击「添加游戏」建立档案。": "ゲームがありません。「ゲームを追加」から登録してください。",
     "浏览程序需要桌面版，请手动填写路径。": "ファイルの選択はデスクトップ版で利用できます。パスを直接入力してください。",
+    "正在读取本地档案": "ローカルデータを読み込み中",
+    "长按 1.8 秒 · 时长档案": "1.8秒長押し · プレイ時間",
     "正在选择程序…": "プログラムを選択中…",
     "请填写游戏名称": "ゲーム名を入力してください",
     "请填写游戏本体的进程名，例如 Game.exe": "ゲーム本体のプロセス名を入力してください（例：Game.exe）",
@@ -1002,7 +1026,7 @@ const RhineI18n = (() => {
       }
     }
   }
-  const singular = { '款': 'game', '笔': 'entry', '场': 'session' };
+  const singular = { '款': 'game', '笔': 'entry', '场': 'session', '抽': 'pull left' };
   function count(n, unit) {
     if (japanese) return n + t(unit);
     return n + ' ' + (english && n === 1 ? singular[unit] : t(unit));

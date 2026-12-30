@@ -1,6 +1,7 @@
 // Isolated Edge startup regression. BOOT_SHOTS optionally saves composited frames.
 'use strict';
 const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require('playwright');
 const shots=process.env.BOOT_SHOTS;
@@ -54,7 +55,7 @@ async function check(browser) {
   };
   const visit=async()=>{
     await page.goto('https://app.local/index.html');
-    await page.waitForFunction(()=>document.documentElement.dataset.audio!==undefined);
+    await page.evaluate(()=>window.rhinePrefsReady);
   };
   const done=async skipped=>{
     await page.waitForFunction(()=>trace.ends.length,{},{polling:30});
@@ -199,5 +200,112 @@ async function check(browser) {
 }
 (async()=>{
   const browser=await chromium.launch({channel:'msedge',headless:true,args:['--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']});
-  try {await check(browser);} finally {await browser.close();}
+  try {
+    await checkBootRaces(browser);
+    if (!process.argv.includes('--races-only')) await check(browser);
+  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+async function checkBootRaces(browser) {
+  const cases=[
+    {mirror:'1',prefs:{'rhine.audio':'0'},on:false},
+    {mirror:'0',prefs:{'rhine.audio':'1'},on:true},
+    {mirror:null,prefs:{},on:true},
+    {mirror:'1',status:503,on:false},
+    {mirror:'1',timeout:true,on:false},
+    {mirror:'1',prefs:{'rhine.audio':'0'},toggle:true,on:true},
+    {mirror:'0',prefs:{'rhine.audio':'1'},toggle:true,twice:true,on:false}
+  ];
+  for (const {mirror,prefs,status,timeout,toggle,twice,on} of cases) {
+    const page=await browser.newPage();
+    let releasePrefs;
+    const writes=[];
+    const prefsGate=new Promise(resolve=>{releasePrefs=resolve;});
+    await page.addInitScript(mirror=>{
+      if (mirror!==null) localStorage.setItem('rhine.audio',mirror);
+      const trace=window.audioTrace={power:[],sources:0};
+      const start=AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start=function(...args){
+        trace.sources++;
+        return start.apply(this,args);
+      };
+      document.addEventListener('DOMContentLoaded',()=>{
+        const play=RhineAudio.playStartup;
+        RhineAudio.playStartup=(key,origin)=>{
+          if (key==='power') trace.power.push({origin,at:performance.now()});
+          return play(key,origin);
+        };
+      },true);
+    },mirror);
+    await page.route('**/*',async route=>{
+      const {hostname,pathname}=new URL(route.request().url());
+      if (hostname!=='app.local' || pathname==='/api/assistant/poll') return route.abort();
+      if (pathname==='/api/prefs') {
+        if (route.request().method()==='POST') {
+          writes.push(route.request().postDataJSON());
+          return route.fulfill({json:{ok:true}});
+        }
+        await prefsGate;
+        return route.fulfill(status?{status}:{json:{prefs}});
+      }
+      if (pathname.startsWith('/api/')) return route.fulfill({json:{state:{games:sample}}});
+      if (/^\/(?:[\w.-]+\.(?:html|js|css)|audio\/[\w.-]+\.(?:ogg|wav|json))$/.test(pathname))
+        return route.fulfill({path:path.join(__dirname,'../web',pathname)});
+      return route.abort();
+    });
+    try {
+      await page.goto('https://app.local/index.html');
+      await page.waitForTimeout(450);
+      assert.deepEqual(await page.evaluate(()=>audioTrace),{power:[],sources:0});
+      const slot=page.locator('#rhine-motif-slot');
+      const clock=await slot.getAttribute('data-boot-clock');
+      assert.ok(clock,'Visual clock starts while preferences are pending');
+      assert.equal(await page.locator('#audioToggle').getAttribute('aria-checked'),'false');
+
+      if (toggle) {
+        await page.keyboard.press('Escape');
+        const clickToggle=()=>Promise.all([
+          page.waitForResponse(response=>response.url().endsWith('/api/prefs') &&
+            response.request().method()==='POST'),
+          page.click('#audioToggle')
+        ]);
+        await clickToggle();
+        assert.equal(await page.locator('html').getAttribute('data-audio'),'on');
+        if (twice) await clickToggle();
+      }
+      if (!timeout) releasePrefs();
+      await page.evaluate(()=>window.rhinePrefsReady);
+      assert.equal(await page.locator('html').getAttribute('data-audio'),on?'on':'off');
+      assert.equal(await page.locator('#audioToggle').getAttribute('aria-checked'),String(on));
+      if (toggle) {
+        const expected=twice?['1','0']:['1'];
+        assert.deepEqual(writes,expected.map(value=>({key:'rhine.audio',value})));
+        assert.equal(await page.evaluate(()=>audioTrace.power.length),0);
+      } else if (on) {
+        await page.waitForFunction(()=>audioTrace.sources>0);
+        const [power]=await page.evaluate(()=>audioTrace.power);
+        assert.equal(power.origin,Number(clock.split(',')[0]));
+        assert.ok(power.at-power.origin>150);
+      } else {
+        assert.deepEqual(await page.evaluate(()=>audioTrace),{power:[],sources:0});
+        if (timeout || status) assert.equal(await page.evaluate(()=>localStorage.getItem('rhine.audio')),mirror);
+      }
+    } finally {releasePrefs();await page.close();}
+  }
+  const page=await browser.newPage({reducedMotion:'reduce'});
+  await page.addInitScript(()=>localStorage.setItem('game_checklist_auto_reset_v3','{'));
+  await page.route('http://rhine.test/**',async route=>{
+    const {pathname}=new URL(route.request().url());
+    if (!/^\/[\w.-]+\.(?:html|js|css)$/.test(pathname)) return route.abort();
+    const file=path.join(__dirname,'../web',pathname);
+    if (pathname!=='/rhine-pages.js') return route.fulfill({path:file});
+    await new Promise(resolve=>setTimeout(resolve,300));
+    return route.fulfill({contentType:'application/javascript',body:
+      await fs.readFile(file,'utf8')+'\naddEventListener("rhine:boot-end", e => window.lateBootEnd = e.detail.skipped);'});
+  });
+  await page.goto('http://rhine.test/index.html');
+  assert.equal(await page.evaluate(()=>window.lateBootEnd),true);
+  assert.match(await page.locator('#notice').textContent(),/读取失败|原存档未覆盖/);
+  await page.close();
+  console.log('PASS pending, conflicting and unavailable audio preferences, user overrides, early archive error');
+}

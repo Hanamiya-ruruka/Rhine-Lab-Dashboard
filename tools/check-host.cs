@@ -3,6 +3,7 @@ using System.Windows.Forms;
 using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
+using System.Collections.Generic;
 using Microsoft.Web.WebView2.WinForms;
 class HostCheck {
   static string mode;
@@ -10,6 +11,7 @@ class HostCheck {
   static Form app;
   static WebView2 view;
   static bool passed;
+  static FileStream trialCacheLock;
   static BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
   static void Need(bool ok,string s){if(!ok) throw new Exception(s);Console.WriteLine("PASS "+s);}
   static object Field(string name){return app.GetType().GetField(name,flags).GetValue(app);}
@@ -179,9 +181,352 @@ class HostCheck {
     Need(menu.Items[0].Text=="完全退出" && File.ReadAllText(cache)=="zh-CN","invalid preference ignored");
     menu.Items[0].PerformClick();
   }
+  static string TestShortcut() {
+    string path=Path.Combine(records,"local-test.lnk");
+    object shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true)),link=null;
+    try {
+      link=shell.GetType().InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{path});
+      link.GetType().InvokeMember("TargetPath",BindingFlags.SetProperty,null,link,new object[]{Application.ExecutablePath});
+      link.GetType().InvokeMember("Arguments",BindingFlags.SetProperty,null,link,new object[]{"test"});
+      link.GetType().InvokeMember("Save",BindingFlags.InvokeMethod,null,link,null);
+      return path;
+    } finally {
+      if(link!=null) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(link);
+      System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell);
+    }
+  }
+  static async Task CheckShortcutErrors(Type type,byte[] valid) {
+    var checkPath=type.GetMethod("ValidShortcutPath",BindingFlags.NonPublic|BindingFlags.Static);
+    string root=Path.GetPathRoot(records);
+    foreach(string bad in new[]{root+"bad<name>.exe",root+"bad|name.exe",root+"bad?.exe",
+        @"\invalid\game.exe","relative.exe"})
+      Need(!(bool)checkPath.Invoke(null,new object[]{bad}),"invalid shortcut target rejected "+bad);
+    string path=Path.Combine(records,"bad-link-info.lnk");
+    var broken=new byte[80];
+    Array.Copy(valid,broken,76);
+    Array.Clear(broken,20,4);
+    broken[20]=2; // HasLinkInfo with an incomplete LinkInfo.
+    File.WriteAllBytes(path,broken);
+    var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+    await JS("window.shortcutSaved=false;api('save',{...state,games:state.games.map(g=>({...g,launchPath:"+
+      json.Serialize(path)+"}))},saveRevision+1).then(()=>{saveRevision++;window.shortcutSaved=true})");
+    await Wait("window.shortcutSaved");
+    var lang=type.GetField("uiLanguage",BindingFlags.NonPublic|BindingFlags.Static);
+    object original=lang.GetValue(null);
+    try {
+      foreach(var sentence in new[]{
+        new[]{"zh-CN","快捷方式无效，请在设置中重新选择"},
+        new[]{"en","The shortcut is invalid. Select it again in Settings."},
+        new[]{"ja","ショートカットが無効です。設定で選び直してください。"}
+      }){
+        lang.SetValue(null,sentence[0]);
+        await JS("window.shortcutError=null;api('launch',{id:'test'}).then(()=>window.shortcutError=[],e=>window.shortcutError=[e.status,e.message])");
+        await Wait("window.shortcutError!==null");
+        Need(await JS("shortcutError[0]===400 && shortcutError[1]==="+json.Serialize(sentence[1]))=="true",
+          "malformed shortcut returns localized launch error "+sentence[0]);
+      }
+    } finally { lang.SetValue(null,original); }
+  }
+  static void CheckMigration(Type type) {
+    string source=Path.Combine(records,"old"),target=Path.Combine(records,"partial");
+    Directory.CreateDirectory(Path.Combine(source,"data"));
+    Directory.CreateDirectory(Path.Combine(target,"data"));
+    string cache=@"data\steam-names.json",runtime=@"data\runtime.json";
+    File.WriteAllText(Path.Combine(source,cache),"old");
+    File.WriteAllText(Path.Combine(target,cache),"new");
+    File.WriteAllText(Path.Combine(source,runtime),"{}");
+    var migrate=type.GetMethod("MigrateWatcherFiles",BindingFlags.Static|BindingFlags.NonPublic);
+    for(int count=0;count<2;count++) migrate.Invoke(null,new object[]{source,target});
+    Need(File.ReadAllText(Path.Combine(target,cache))=="new" &&
+         File.ReadAllText(Path.Combine(source,cache))=="old" &&
+         File.ReadAllText(Path.Combine(target,runtime))=="{}" &&
+         Directory.GetFiles(target,"*.tmp",SearchOption.AllDirectories).Length==0,
+         "repeated migration preserves newer local data and completes missing files");
+    var read=type.GetMethod("ReadRestoredOptions",BindingFlags.Static|BindingFlags.NonPublic);
+    File.WriteAllText(Path.Combine(source,"terminal.json"),"null");
+    try { read.Invoke(null,new object[]{source}); throw new Exception("null settings accepted"); }
+    catch(TargetInvocationException ex) {
+      Need(ex.InnerException is InvalidDataException,"null settings rejected before restore");
+    }
+    File.WriteAllText(Path.Combine(source,"terminal.json"),"{\"watcher\":true}");
+    var restored=read.Invoke(null,new object[]{source});
+    Need(!(bool)restored.GetType().GetField("watcher").GetValue(restored),"restore leaves watcher disabled");
+  }
+  static async Task CheckPlaytimeReads() {
+    string path=Path.Combine(records,"playtime.json");
+    string payload=new string('a',256*1024);
+    File.WriteAllText(path,"{\"text\":\""+payload+"\"}");
+    await JS(@"window.readsDone=false;window.badReads=0;
+      (async()=>{for(let i=0;i<32;i++){
+        try {
+          const r=await fetch('data/playtime.json?probe='+i,{cache:'no-store'});
+          if(!r.ok || (await r.json()).text.length!==262144) {badReads++;window.readError=r.status;}
+        } catch(e) {badReads++;window.readError=String(e);}
+      } readsDone=true;})();");
+    var writer=Task.Run(()=>{
+      for(int i=0;i<100;i++){
+        File.WriteAllText(path+".new","{\"revision\":"+i+",\"text\":\""+payload+"\"}");
+        File.Replace(path+".new",path,null);
+        System.Threading.Thread.Sleep(4);
+      }
+    });
+    await Wait("window.readsDone===true");
+    await writer;
+    Need(await JS("badReads===0")=="true","playtime reads and atomic replacements coexist "+await JS("[badReads,window.readError]"));
+  }
+  static async Task CheckStateLocks() {
+    await Wait("!!state && !document.documentElement.dataset.startup");
+    await JS("window.stateLockReady=false;saveQueue.then(()=>window.stateLockReady=true)");
+    await Wait("window.stateLockReady===true");
+    string file=Path.Combine(records,"state.json");
+    string original=File.ReadAllText(file);
+    var savedRevision=app.GetType().GetField("savedRevision",BindingFlags.Static|BindingFlags.NonPublic);
+    long revision=(long)savedRevision.GetValue(null);
+    const string saveProbe=@"window.stateLockStatus=null;
+      api('save',{...state,fileLockProbe:true},saveRevision+1)
+      .then(()=>{saveRevision++;window.stateLockStatus=200},error=>window.stateLockStatus=error.status);";
+    using(var held=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.Read)){
+      await JS(saveProbe);
+      await Wait("window.stateLockStatus!==null");
+      Need(await JS("window.stateLockStatus")=="500" &&
+        (long)savedRevision.GetValue(null)==revision && File.ReadAllText(file)==original &&
+        Directory.GetFiles(records,"state.json.*.tmp").Length==0,"locked state returns a save error without advancing revision");
+    }
+    await JS(saveProbe);
+    await Wait("window.stateLockStatus===200");
+    Need((long)savedRevision.GetValue(null)==revision+1 && File.ReadAllText(file).Contains("\"fileLockProbe\":true"),
+      "same state revision can be retried after lock releases");
+    using(var held=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.None)){
+      var release=ReleaseFile(held);
+      await JS("window.stateRead=null;api('state').then(v=>window.stateRead=v).catch(()=>window.stateRead=false)");
+      await Wait("window.stateRead!==null");
+      await release;
+      Need(await JS("stateRead.state?.fileLockProbe===true")=="true","short state read lock recovers");
+    }
+    using(var held=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.Read)){
+      var release=ReleaseFile(held);
+      await JS(saveProbe);
+      await Wait("window.stateLockStatus!==null");
+      await release;
+      Need(await JS("stateLockStatus===200")=="true" &&
+        (long)savedRevision.GetValue(null)==revision+2,"short state write lock recovers");
+    }
+  }
+  static Task ReleaseFile(FileStream file) {
+    return Task.Run(async()=>{await Task.Delay(100);file.Dispose();});
+  }
+  sealed class HoldContinuation : System.Threading.SynchronizationContext {
+    public readonly TaskCompletionSource<Action> Ready = new TaskCompletionSource<Action>(TaskCreationOptions.RunContinuationsAsynchronously);
+    public override void Post(System.Threading.SendOrPostCallback callback,object state) {
+      Ready.SetResult(()=>callback(state));
+    }
+  }
+  static async Task CheckMonitor(Type type,string control) {
+    string snapshot=control+".monitor",edit=control+".edit";
+    string pendingBody="{\"nonce\":\"file-lock-probe\"}";
+    File.WriteAllText(snapshot,"{\"result\":null}");
+    File.WriteAllText(edit,"former request");
+    using(var deleted=File.Open(edit,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete)){
+      File.Delete(edit);
+      var release=ReleaseFile(deleted);
+      await JS("window.editStatus=null;api('monitor',"+pendingBody+").then(()=>window.editStatus=200,e=>window.editStatus=e.status)");
+      await Wait("window.editStatus!==null");
+      await release;
+      Need(await JS("editStatus===200")=="true" && File.ReadAllText(edit)==pendingBody &&
+        Directory.GetFiles(records,"*.edit.*.tmp").Length==0,"monitor edit publishes after delete-pending lock clears");
+    }
+    await JS("window.editStatus=null;api('monitor',{nonce:'second'}).then(()=>window.editStatus=200,e=>window.editStatus=e.status)");
+    await Wait("window.editStatus!==null");
+    Need(await JS("editStatus===409")=="true" && File.ReadAllText(edit)==pendingBody,"a pending edit cannot be replaced");
+
+    // Pause only the UI continuation, after the background read has captured its snapshot.
+    var context=new HoldContinuation();
+    var ui=System.Threading.SynchronizationContext.Current;
+    Task reply;
+    using(var held=File.Open(snapshot,FileMode.Open,FileAccess.Read,FileShare.None)){
+      System.Threading.SynchronizationContext.SetSynchronizationContext(context);
+      try { reply=(Task)type.GetMethod("MonitorRequest",flags).Invoke(app,new object[]{"GET",null}); }
+      finally { System.Threading.SynchronizationContext.SetSynchronizationContext(ui); }
+    }
+    var finish=await context.Ready.Task;
+    File.WriteAllText(snapshot,"{\"result\":"+pendingBody+"}");
+    File.Delete(edit);
+    finish();
+    await reply;
+    object result=reply.GetType().GetProperty("Result").GetValue(reply,null);
+    string body=(string)result.GetType().GetField("Body").GetValue(result);
+    Need(body.Contains("\"pending\":true") && body.Contains("\"result\":null"),
+      "monitor still marks an older snapshot pending when the watcher publishes before the UI resumes");
+    await JS("window.monitorReply=null;api('monitor').then(v=>window.monitorReply=v,e=>window.monitorReply=false)");
+    await Wait("window.monitorReply!==null");
+    Need(await JS("monitorReply.running && !monitorReply.pending && monitorReply.data.result.nonce==='file-lock-probe'")=="true",
+      "the next monitor read confirms the published edit");
+
+    var worker=Field("watcherProcess");
+    using(var held=File.Open(snapshot,FileMode.Open,FileAccess.Read,FileShare.None)){
+      var stopped=(Task)type.GetMethod("MonitorRequest",flags).Invoke(app,new object[]{"GET",null});
+      SetField("watcherProcess",null);
+      try { await stopped; }
+      finally { SetField("watcherProcess",worker); }
+      result=stopped.GetType().GetProperty("Result").GetValue(stopped,null);
+      body=(string)result.GetType().GetField("Body").GetValue(result);
+      Need(body=="{\"running\":false,\"pending\":false,\"data\":null}","monitor handles watcher exit while its snapshot is locked");
+    }
+  }
+  static async Task CheckDisconnect(Type type) {
+    type.GetMethod("StartAssistantListener",flags).Invoke(app,null);
+    int port=(int)Field("watcherPort");
+    Need(port!=0,"isolated assistant listener");
+    using(var client=new System.Net.Sockets.TcpClient()) {
+      client.Connect(System.Net.IPAddress.Loopback,port);
+      byte[] request=System.Text.Encoding.ASCII.GetBytes("GET /api/assistant/settings HTTP/1.1\r\nHost: 127.0.0.1:"+port+"\r\nConnection: close\r\n\r\n");
+      client.GetStream().Write(request,0,request.Length);
+    }
+    await Task.Delay(150);
+    var check=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:"+port+"/api/assistant/settings");
+    check.Proxy=null;
+    try { using(await check.GetResponseAsync()) throw new Exception("missing token accepted"); }
+    catch(System.Net.WebException error) {
+      using(var response=error.Response as System.Net.HttpWebResponse)
+        Need(response!=null && response.StatusCode==System.Net.HttpStatusCode.Forbidden,"listener still accepts requests after disconnect");
+    }
+    var poll=type.GetMethod("PollAssistantAsync",flags);
+    Task polls=Task.WhenAll((Task)poll.Invoke(app,null),(Task)poll.Invoke(app,null));
+    Need(!polls.IsCompleted,"concurrent polls pending");
+    using (File.Open((string)Field("assistantEndpointFile"),FileMode.Open,FileAccess.Read,FileShare.Read)) {
+      type.GetMethod("StopAssistantListener",flags).Invoke(app,null);
+    }
+    Need(await Task.WhenAny(polls,Task.Delay(2000))==polls,"shutdown drains concurrent polls with endpoint locked");
+    await polls;
+    await (Task)poll.Invoke(app,null);
+    type.GetMethod("StopAssistantListener",flags).Invoke(app,null);
+    Need((int)Field("assistantWaiters")==0,"late poll and repeated shutdown safe");
+  }
   static async void Test(object sender,EventArgs e){
     try {
       await Wait("!!(document.querySelector('#orbitNodes .orbit-node') && window.RhineMotif)");
+      if(mode=="medium" || mode=="fileio"){
+        var type=app.GetType();
+        var test=type.GetMethod("LocalLaunchPath",BindingFlags.NonPublic|BindingFlags.Static);
+        foreach(var path in new[]{@"\\invalid\game.exe",@"C:game.exe",@"\game.exe","relative.exe"})
+          Need(!(bool)test.Invoke(null,new object[]{path}), "nonlocal or incomplete path rejected");
+        var launch=type.GetMethod("LocalLaunch",BindingFlags.NonPublic|BindingFlags.Static);
+        string shortcut=TestShortcut();
+        var info=(System.Diagnostics.ProcessStartInfo)launch.Invoke(null,new object[]{shortcut});
+        Need(string.Equals(info.FileName,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase) && info.Arguments=="test", "local shortcut preserves arguments without launching");
+        Need(info.Verb!="runas","ordinary shortcut does not elevate");
+        var bytes=File.ReadAllBytes(shortcut);
+        bytes[0x15]|=0x20; // Shell Link LinkFlags.RunAsUser, bit 13.
+        File.WriteAllBytes(shortcut,bytes);
+        info=(System.Diagnostics.ProcessStartInfo)launch.Invoke(null,new object[]{shortcut});
+        Need(info.Verb=="runas" && info.Arguments=="test","shortcut flag preserved without executing target");
+        try { launch.Invoke(null,new object[]{shortcut+".missing.lnk"}); throw new Exception("missing link accepted"); }
+        catch(TargetInvocationException ex) { Need(ex.InnerException is FileNotFoundException,"missing shortcut distinguished from invalid path"); }
+        foreach(int length in new[]{0,4,20,24,76}){
+          string broken=Path.Combine(records,"broken-"+length+".lnk");
+          byte[] truncated=new byte[length];
+          Array.Copy(bytes,truncated,length);
+          File.WriteAllBytes(broken,truncated);
+          try { launch.Invoke(null,new object[]{broken}); throw new Exception("truncated shortcut accepted"); }
+          catch(TargetInvocationException ex) {
+            Need(ex.InnerException is InvalidDataException &&
+              ex.InnerException.Message=="快捷方式无效，请在设置中重新选择","invalid shortcut gets localized error at "+length+" bytes");
+          }
+        }
+        CheckMigration(type);
+        await CheckPlaytimeReads();
+        if(mode=="fileio") {
+          await CheckStateLocks();
+          await CheckShortcutErrors(type,bytes);
+        }
+        else await CheckDisconnect(type);
+        var options=Field("options");
+        var watch=options.GetType().GetField("watcher");
+        watch.SetValue(options,true);
+        var busy=type.GetMethod("TimingBusy",flags);
+        SetField("failures",4);
+        Need(!(bool)busy.Invoke(app,null),"failed supervisor no longer blocks update");
+        using(var held=File.Open(Path.Combine(records,"watcher-host.lock"),FileMode.Create,FileAccess.ReadWrite,FileShare.None))
+          Need((bool)busy.Invoke(app,null),"managed lock still blocks update after restart failures");
+        SetField("failures",0);
+        Need((bool)busy.Invoke(app,null),"pending watcher restart blocks update");
+        string ctl=Path.Combine(records,"test-worker");
+        SetField("control",ctl);
+        using(var self=System.Diagnostics.Process.GetCurrentProcess()){
+          SetField("watcherProcess",self);
+          File.WriteAllText(ctl+".activity","busy");
+          Need((bool)busy.Invoke(app,null),"busy heartbeat blocks update");
+          File.WriteAllText(ctl+".activity","idle");
+          using(var held=File.Open(ctl+".activity",FileMode.Open,FileAccess.Read,FileShare.None)){
+            var release=ReleaseFile(held);
+            Need(!(bool)busy.Invoke(app,null),"short activity lock recovers");
+            await release;
+          }
+          File.SetLastWriteTimeUtc(ctl+".activity",DateTime.UtcNow.AddSeconds(-24.95));
+          using(var held=File.Open(ctl+".activity",FileMode.Open,FileAccess.Read,FileShare.None)){
+            var release=ReleaseFile(held);
+            Need((bool)busy.Invoke(app,null),"activity that expires while waiting for its lock fails closed");
+            await release;
+          }
+          File.SetLastWriteTimeUtc(ctl+".activity",DateTime.UtcNow);
+          using(var held=File.Open(ctl+".activity",FileMode.Open,FileAccess.Read,FileShare.None))
+            Need((bool)busy.Invoke(app,null),"persistent activity lock fails closed");
+          File.SetLastWriteTimeUtc(ctl+".activity",DateTime.UtcNow.AddSeconds(2));
+          Need(!(bool)busy.Invoke(app,null),"small clock rollback tolerated");
+          File.SetLastWriteTimeUtc(ctl+".activity",DateTime.UtcNow.AddMinutes(-2));
+          Need((bool)busy.Invoke(app,null),"stale heartbeat fails closed");
+          if(mode=="fileio") await CheckMonitor(type,ctl);
+          SetField("watcherProcess",null);
+        }
+        watch.SetValue(options,false);
+        ((ContextMenuStrip)Field("trayMenu")).Items[0].PerformClick();
+        return;
+      }
+      if(mode=="watcherexit"){
+        string control=Path.Combine(records,"worker-test");
+        SetField("control",control);
+        var info=new System.Diagnostics.ProcessStartInfo(Application.ExecutablePath,"slowworker");
+        info.UseShellExecute=false;
+        info.CreateNoWindow=true;
+        info.WorkingDirectory=records;
+        var worker=System.Diagnostics.Process.Start(info);
+        SetField("watcherProcess",worker);
+        File.WriteAllText(control+".saved","ok");
+        var stopping=(Task)app.GetType().GetMethod("StopWatcher",flags).Invoke(app,null);
+        Need(!stopping.IsCompleted,"saved marker alone does not release watcher");
+        await stopping;
+        Need(Field("watcherProcess")==null && File.Exists(Path.Combine(records,"worker-exited")),"released after process exit");
+        ((ContextMenuStrip)Field("trayMenu")).Items[0].PerformClick();
+        return;
+      }
+      if(mode=="trialclose" || mode=="trialcommit"){
+        var job=Path.Combine(records,"trial");
+        for(int n=0;n<50 && !File.Exists(Path.Combine(job,"ready"));n++) await Task.Delay(100);
+        Need(File.Exists(Path.Combine(job,"ready")),"trial reaches ready without enabling edits");
+        Need(!view.Enabled && !File.Exists(Path.Combine(records,"state.json")) &&
+          Field("watcherProcess")==null && Field("assistantListener")==null,"trial holds writes, watcher and assistant");
+        if(mode=="trialclose") {
+          File.WriteAllText(Path.Combine(job,"abort"),"");
+          app.Close();
+          return;
+        }
+        File.Delete(Path.Combine(records,".rhine-pending"));
+        for(int n=0;n<50 && !File.Exists(Path.Combine(records,"state.json"));n++) await Task.Delay(100);
+        Need(view.Enabled && File.Exists(Path.Combine(records,"state.json")),"commit releases boot save and interaction");
+        await Task.Delay(350);
+        Need(Field("updates")==null,"locked cache does not create default update preferences");
+        trialCacheLock.Dispose();
+        await Wait("!document.getElementById('updateSection').hidden");
+        Need(await JS("!document.getElementById('updateAuto').checked")=="true" &&
+          File.ReadAllText(Path.Combine(records,"updates.json"))=="{\"enabled\":false}",
+          "status retry recovers original opt-out without overwriting cache");
+        await Wait("!!state && !document.documentElement.dataset.startup");
+        await JS("window.probe=[];Promise.all([fetch('api/state'),fetch('api/ledger'),api('state')]).then(([s,l,a])=>window.probe=[s.ok,l.ok,!!a])");
+        await Wait("probe.length===3");
+        Need(await JS("!probe[0] && !probe[1] && probe[2]")== "true","token required for state and ledger");
+        ((ContextMenuStrip)Field("trayMenu")).Items[0].PerformClick();
+        return;
+      }
       if(mode=="language"){await CheckLanguage();return;}
       if(mode.StartsWith("session")){await CheckSession();return;}
       if(mode.StartsWith("fullscreen")){
@@ -325,14 +670,59 @@ class HostCheck {
       Environment.Exit(2);
     }
   }
+  static object CompletedValue(Task task) {
+    if(!task.Wait(3000)) throw new Exception("assistant response timed out");
+    return task.GetType().GetProperty("Result").GetValue(task,null);
+  }
+  static string AssistantBody(Task task) {
+    var response=CompletedValue(task);
+    return (string)response.GetType().GetField("Body").GetValue(response);
+  }
+  static void CheckReceipts(Type type) {
+    SetField("assistantEnabled",true);
+    var submit=type.GetMethod("SubmitAssistantCommandAsync",flags);
+    var poll=type.GetMethod("PollAssistantAsync",flags);
+    var complete=type.GetMethod("CompleteAssistantJob",flags);
+    Func<string,Task> send=id=>(Task)submit.Invoke(app,new object[]{
+      new Dictionary<string,object>{{"action","add_pulls"},{"requestId",id},{"gameId","demo"},{"pool","character"},{"count",1}},false});
+    File.WriteAllText(Path.Combine(records,"state.json"),"{\"games\":[],\"retiredAssistantIds\":[\"retired_1\"]}");
+    Need(AssistantBody(send("retired_1")).Contains("receipt_expired"),"evicted receipt blocks replay after restart");
+    var tasks=new Task[6];
+    var leases=new string[6];
+    string signature=null;
+    for(int i=0;i<6;i++) {
+      tasks[i]=send("request_"+i);
+      var job=CompletedValue((Task)poll.Invoke(app,null));
+      leases[i]=(string)job.GetType().GetField("Lease").GetValue(job);
+      if(i==1) signature=(string)job.GetType().GetField("Signature").GetValue(job);
+    }
+    Need(AssistantBody(send("request_6")).Contains("\"busy\""),"six active jobs enforce limit");
+    Need(Task.WaitAll(tasks,30000) && AssistantBody(tasks[0]).Contains("outcome_unknown"),"missing receipts time out");
+    Need(AssistantBody(send("request_0")).Contains("outcome_unknown"),"retry does not dispatch twice");
+    var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
+    File.WriteAllText(Path.Combine(records,"state.json"),serializer.Serialize(new {
+      games=new object[0],assistantReceipts=new { request_1=new { signature,result=new {ok=true,saved=true} } }
+    }));
+    Need(AssistantBody(send("request_1")).Contains("\"saved\":true"),"recover committed write after dropped acknowledgement");
+    var next=send("request_6");
+    var dispatched=CompletedValue((Task)poll.Invoke(app,null));
+    Need((string)dispatched.GetType().GetField("Id").GetValue(dispatched)=="request_6","lost receipts free active slots");
+    foreach(int i in new[]{0,6}) {
+      var lease=i==0 ? leases[0] : (string)dispatched.GetType().GetField("Lease").GetValue(dispatched);
+      complete.Invoke(app,new object[]{new Dictionary<string,object>{{"requestId","request_"+i},{"lease",lease},
+        {"result",new Dictionary<string,object>{{"ok",true}}}}});
+    }
+    Need(AssistantBody(next).Contains("\"ok\":true") && AssistantBody(send("request_0")).Contains("\"ok\":true"),"late and current receipts accepted");
+  }
   [STAThread]static int Main(string[] args) {
     mode=args[0];
+    if(mode=="slowworker"){System.Threading.Thread.Sleep(900);File.WriteAllText("worker-exited","ok");return 0;}
     if(mode=="sample"){System.Threading.Thread.Sleep(27000);return 0;}
     records=Path.Combine(Environment.CurrentDirectory,mode+Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(records);
     if(mode.StartsWith("fullscreen"))
       File.WriteAllText(Path.Combine(records,"window-state.json"),"{\"x\":20,\"y\":20,\"w\":900,\"h\":600,\"m\":"+(mode=="fullscreen-max"?1:0)+",\"fullscreen\":true}");
-    if(mode=="language" || mode.StartsWith("session") || mode.StartsWith("fullscreen")){
+    if(mode=="language" || mode=="fileio" || mode.StartsWith("session") || mode.StartsWith("fullscreen")){
       File.WriteAllText(Path.Combine(records,"terminal.json"),"{\"animation\":false,\"watcher\":false}");
       File.WriteAllText(Path.Combine(records,"state.json"),"{\"games\":[{\"id\":\"test\",\"name\":\"Test\"}]}");
     }
@@ -354,7 +744,23 @@ class HostCheck {
     if(mode=="language") File.WriteAllText(Path.Combine(records,"ui-language.txt"),"en");
     Application.EnableVisualStyles();
     var t=Assembly.LoadFrom(mode=="legacy"?"Legacy.exe":"RhineTerminal.exe").GetType("RhineTerminal");
+    bool trialMode=mode=="trialclose" || mode=="trialcommit";
+    if(trialMode){
+      if(mode=="trialcommit"){
+        var cacheFile=Path.Combine(records,"updates.json");
+        File.WriteAllText(cacheFile,"{\"enabled\":false}");
+        trialCacheLock=File.Open(cacheFile,FileMode.Open,FileAccess.Read,FileShare.None);
+      }
+      var job=Directory.CreateDirectory(Path.Combine(records,"trial"));
+      File.WriteAllText(Path.Combine(records,".rhine-pending"),"fixture");
+      t.GetField("trial",BindingFlags.Static|BindingFlags.NonPublic).SetValue(null,job.FullName);
+    }
     app=(Form)Activator.CreateInstance(t,flags,null,new object[]{records,Path.Combine(records,"unused")},null);
+    if(trialMode) t.GetField("root",BindingFlags.Static|BindingFlags.NonPublic).SetValue(null,records);
+    if(mode=="receipts"){
+      try { CheckReceipts(t); return 0; }
+      finally { t.GetMethod("StopAssistantListener",flags).Invoke(app,null); app.Dispose(); }
+    }
     if(mode=="managed" || mode=="timing") app.GetType().GetMethod("StartAssistantListener",flags).Invoke(app,null);
     app.Opacity=0; app.ShowInTaskbar=false;
     if(!mode.StartsWith("fullscreen")){app.WindowState=FormWindowState.Normal;app.Width=1280;app.Height=760;}
@@ -363,13 +769,17 @@ class HostCheck {
     app.Shown+=Test;
     bool shutdown=mode=="sessionexit" || mode=="sessionrace";
     app.FormClosed+=(s,e)=>{passed=(bool)Field("exitRequested") &&
-      (shutdown ? e.CloseReason==CloseReason.WindowsShutDown : (bool)Field("closeConfirmed"));};
+      (shutdown ? e.CloseReason==CloseReason.WindowsShutDown : mode=="trialclose" || (bool)Field("closeConfirmed"));};
     Task.Delay(mode=="soak"?220000:60000).ContinueWith(task=>Environment.Exit(3));
     Application.Run(app);
     if(shutdown){
       Need(passed,"session ended without manual confirmation");
       Need(File.Exists(Path.Combine(records,"worker-test.stop")),"watcher notified without waiting");
       Need(!File.Exists(Path.Combine(records,"data-location.txt")) && !Directory.Exists(records+"-unused"),"no migration at shutdown");
+      return 0;
+    }
+    if(mode=="trialclose"){
+      Need(passed && !File.Exists(Path.Combine(records,"state.json")),"aborted trial exits without saving");
       return 0;
     }
     Need(passed,"saved and fully exited "+mode);

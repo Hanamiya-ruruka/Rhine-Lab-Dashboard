@@ -141,6 +141,49 @@ async function check(browser, loss) {
   await page.close();
 }
 
+async function checkBoundaries(browser) {
+  const page=await browser.newPage({reducedMotion:'reduce'});
+  page.setDefaultTimeout(8000);
+  await fixture(page);
+  const text='<strong>literal</strong>';
+  await page.route('**/api/log',r=>r.fulfill({json:{entries:[{time:text,code:text,name:text,date:text}]}}));
+  await page.route('**/api/ledger',r=>r.fulfill({json:{ledger:{transactions:[
+    {id:'bad',game:'test',tag:'test',amount:1,date:'2026-02-30'}
+  ]}}}));
+  let polls=0, receipts=0;
+  await page.route('**/api/assistant/poll',r=>++polls===1
+    ? r.fulfill({json:{command:{requestId:'test',lease:'expired',request:{action:'list'}}}})
+    : r.abort());
+  await page.route('**/api/assistant/complete',r=>{
+    receipts++;
+    return r.fulfill({status:400,json:{error:'invalid lease'}});
+  });
+  await page.goto('https://app.local/index.html?noboot');
+  await page.waitForFunction(()=>document.querySelector('#fakeTerminalFeed').textContent.includes('<strong>'));
+  assert.equal(await page.locator('#fakeTerminalFeed strong').count(),0);
+  assert.equal(await page.evaluate(async()=> (await RhineLedger.list()).code),'ledger_read_failed');
+  assert.match(await page.evaluate(()=>{
+    document.documentElement.lang='ja';
+    return getComputedStyle(document.body).getPropertyValue('--cjk');
+  }),/Yu Gothic/);
+  await page.waitForTimeout(2300);
+  assert.equal(receipts,1);
+  assert.ok(polls>=2);
+  console.log('PASS log text, invalid ledger date, Japanese font, expired receipt');
+  await page.close();
+
+  const boot=await browser.newPage({reducedMotion:'reduce'});
+  await fixture(boot);
+  await boot.route('**/app.js',r=>r.abort());
+  await boot.clock.install();
+  await boot.goto('https://app.local/index.html');
+  await boot.clock.fastForward(21000);
+  assert.equal(await boot.locator('#boot-desc button').isVisible(),true);
+  assert.equal(await boot.locator('#rhine-shell').evaluate(e=>e.inert),true);
+  console.log('PASS boot timeout offers retry without enabling blank edits');
+  await boot.close();
+}
+
 async function beforeResetTimer(browser) {
   // Input may arrive after wake but before the timer for 05:00 is serviced.
   const page=await browser.newPage({reducedMotion:'reduce'});
@@ -221,12 +264,22 @@ async function rollover(browser) {
   assert.equal(disk.lastDailyKey,'2027-01-24');
   assert.ok(Object.keys(disk.history).length<=35);
   assert.deepEqual(errors,[]);
+  await page.evaluate(()=>{
+    state.lastDailyKey='2099-01-01'; state.lastWeeklyKey='2099-W01';
+    state.games[0].daily=state.games[0].weekly=true;
+    autoResetIfNeeded();
+    if (!state.games[0].daily || !state.games[0].weekly) throw Error('Clock rollback reset');
+    state.lastDailyKey='0001-01-01';
+    autoResetIfNeeded();
+    if (Object.keys(state.history).length>35) throw Error('Unbounded history');
+  });
+  console.log('PASS clock rollback and ancient imported dates');
   console.log('PASS 42 simulated 05:00 resets, weekly and yearly rollover, open draft and history alignment');
   await page.close();
 }
 
 (async()=>{
   const browser=await chromium.launch({channel:'msedge',headless:true,args:['--enable-unsafe-swiftshader']});
-  try { await beforeResetTimer(browser); for(const loss of [false,true]) await check(browser,loss); await rollover(browser); }
+  try { await checkBoundaries(browser); await beforeResetTimer(browser); for(const loss of [false,true]) await check(browser,loss); await rollover(browser); }
   finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1});

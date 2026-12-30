@@ -8,18 +8,24 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Collections.Generic;
 using System.Linq;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 static class Installer
 {
     static string root, job, id, lang;
     static Label status;
+    const int TrialStartupMilliseconds = 45000;
+    const int TrialCloseMilliseconds = 3000;
     static string Text(string cn, string en, string ja) { return lang=="en" ? en : lang=="ja" ? ja : cn; }
     static void Show(string s) { if (status != null) status.BeginInvoke(new Action(() => status.Text = s)); }
 
     [STAThread]
     static void Main(string[] args)
     {
-        if (args.Length != 4) return;
+        int parentId;
+        if (args.Length != 4 || !int.TryParse(args[1], out parentId) || parentId <= 0) return;
         string folder = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
         if (Portable.Job(Directory.GetParent(folder).FullName,args[0]) != folder) return;
         lang = args[3];
@@ -30,7 +36,7 @@ static class Installer
             form.Controls.Add(status);
             form.Controls.Add(new ProgressBar { Left=18, Top=52, Width=370, Height=12, Style=ProgressBarStyle.Marquee });
             form.Shown += async (s,e) => {
-                try { await Task.Run(() => Run(folder,args[0],int.Parse(args[1]),args[2])); }
+                try { await Task.Run(() => Run(folder,args[0],parentId,args[2])); }
                 catch (Exception error) { MessageBox.Show(form, error.Message, form.Text); }
                 form.Close();
             };
@@ -38,16 +44,53 @@ static class Installer
         }
     }
 
-    internal static void Run(string folder, string token, int parent, string tag)
+    internal static void WaitForParent(int pid, string ticks)
+    {
+        if (pid == -1) return; // isolated installer fixtures
+        if (pid <= 0) throw new InvalidDataException();
+        long started;
+        if (String.IsNullOrEmpty(ticks)) { WaitForLegacyHost(); return; }
+        if (!long.TryParse(ticks, out started) || started <= 0)
+            throw new InvalidDataException("Missing terminal process identity");
+        // SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION suffice. Retain
+        // this handle for both queries so a reused PID cannot change identity.
+        using (var handle = OpenProcess(0x00101000, false, pid)) {
+            if (!handle.IsInvalid) {
+                long creation, exit, kernel, user;
+                if (GetProcessTimes(handle, out creation, out exit, out kernel, out user)) {
+                    if (DateTime.FromFileTimeUtc(creation).Ticks != started) return;
+                    uint result = WaitForSingleObject(handle, 45000);
+                    if (result == 0) return;
+                    if (result == 258) throw new TimeoutException("Terminal still running");
+                }
+            } else if (Marshal.GetLastWin32Error() == 87) return; // PID already exited.
+        }
+        WaitForLegacyHost();
+    }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern SafeWaitHandle OpenProcess(uint access, bool inherit, int processId);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetProcessTimes(SafeWaitHandle process, out long creation, out long exit, out long kernel, out long user);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern uint WaitForSingleObject(SafeWaitHandle handle, uint milliseconds);
+    // Existing installations may still pass only the PID during recovery.
+    static void WaitForLegacyHost()
+    {
+        using (var gate = new Mutex(false, @"Local\PersonalGRhineTerminal-v3")) {
+            try { if (!gate.WaitOne(45000)) throw new TimeoutException("Terminal still running"); }
+            catch (AbandonedMutexException) { }
+            gate.ReleaseMutex();
+        }
+    }
+    internal static void Run(string folder, string token, int parent, string tag,
+        int startupMilliseconds = TrialStartupMilliseconds, int closeMilliseconds = TrialCloseMilliseconds)
     {
         job = folder;
         root = Directory.GetParent(job).FullName;
         id = token;
         if (Portable.Job(root,id) != job || !Portable.Eligible(root)) throw new InvalidDataException();
-        try {
-            using (var p = Process.GetProcessById(parent))
-                if (!p.WaitForExit(45000)) throw new TimeoutException("Terminal still running");
-        } catch (ArgumentException) {}
+        WaitForParent(parent, Environment.GetEnvironmentVariable("RHINE_PARENT_TICKS"));
+        Environment.SetEnvironmentVariable("RHINE_PARENT_TICKS", null);
         using (var gate = new Mutex(false, @"Local\RhinePortableUpdate-" + id)) {
             try { if (!gate.WaitOne(0)) return; } catch (AbandonedMutexException) {}
             try {
@@ -55,7 +98,7 @@ static class Installer
                 if (tag == "recover") {
                     if (!File.Exists(marker) || File.ReadAllText(marker) != id) return;
                     Rollback(root, job);
-                    Launch(false);
+                    using (Launch(false)) { }
                     return;
                 }
                 if (File.Exists(marker)) return;
@@ -67,20 +110,27 @@ static class Installer
                     Apply(root,job,id);
                     Show(Text("正在确认新版启动…","Checking startup…","起動を確認中…"));
                     using (var child = Launch(true)) {
+                        if (child == null) throw new IOException("RhineTerminal");
                         trialRunning = true;
-                        var clock = Stopwatch.StartNew();
-                        while (!child.HasExited && clock.ElapsedMilliseconds < 45000) {
-                            if (File.Exists(Path.Combine(job,"ready"))) {
-                                File.Delete(marker);
-                                return;
+                        bool committed = false;
+                        try {
+                            var clock = Stopwatch.StartNew();
+                            string ready = Portable.Safe(job, "ready");
+                            while (!child.HasExited) {
+                                if (File.Exists(ready)) {
+                                    File.Delete(marker);
+                                    committed = true;
+                                    return;
+                                }
+                                if (clock.ElapsedMilliseconds >= startupMilliseconds) break;
+                                Thread.Sleep(100);
                             }
-                            Thread.Sleep(200);
+                        } finally {
+                            if (!committed) {
+                                StopTrial(child, closeMilliseconds);
+                                trialRunning = false;
+                            }
                         }
-                        if (!child.HasExited) {
-                            child.CloseMainWindow();
-                            if (!child.WaitForExit(10000)) throw new IOException(Text("请关闭未响应的新版后重新打开终端以恢复。","Close the unresponsive app and reopen to recover.","応答しないアプリを終了して再起動してください。"));
-                        }
-                        trialRunning = false;
                         throw new IOException(Text("新版启动失败","Startup failed","新バージョンの起動に失敗しました"));
                     }
                 } catch (Exception ex) {
@@ -90,22 +140,28 @@ static class Installer
                         Show(Text("正在恢复旧版…","Restoring…","復元中…"));
                         Rollback(root,job);
                     }
-                    Launch(false);
+                    using (Launch(false)) { }
                     throw new IOException(Text("更新未完成，已保留旧版。","Update failed. Previous version retained.","更新できませんでした。旧版を維持しました。") + "\r\n" + ex.Message);
                 }
             } finally {
-                gate.ReleaseMutex();
-                if (tag != "recover" && !File.Exists(Path.Combine(root,Portable.Pending))) {
-                    Portable.DiscardDownload(job,tag);
-                    foreach (var subdir in new[]{"stage","backup"}) {
-                        try {
-                            var dir = Portable.Safe(job,subdir);
-                            foreach (var file in Portable.Inventory(dir)) File.Delete(Portable.Safe(dir,file));
-                        } catch (IOException) {} catch (UnauthorizedAccessException) {} catch (InvalidDataException) {}
-                    }
-                }
+                try { Portable.CleanJob(root, id); }
+                finally { gate.ReleaseMutex(); }
             }
         }
+    }
+    static void StopTrial(Process child, int closeMilliseconds)
+    {
+        if (child.HasExited) return;
+        try { File.WriteAllText(Portable.Safe(job, "abort"), ""); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        try {
+            if (child.CloseMainWindow() && child.WaitForExit(closeMilliseconds)) return;
+            if (!child.HasExited) child.Kill();
+            if (child.WaitForExit(3000)) return;
+        } catch (Win32Exception) { if (child.HasExited) return; }
+        catch (InvalidOperationException) { if (child.HasExited) return; }
+        throw new IOException(Text("请关闭未响应的新版后重新打开终端以恢复。","Close the unresponsive app and reopen to recover.","応答しないアプリを終了して再起動してください。"));
     }
     static Process Launch(bool trial)
     {
@@ -167,9 +223,15 @@ static class Installer
         }
         Directory.CreateDirectory(Path.GetDirectoryName(dest));
         var temp = Path.Combine(work,Guid.NewGuid().ToString("N"));
-        File.Copy(source,temp);
-        if (File.Exists(dest)) File.Replace(temp,dest,null);
-        else File.Move(temp,dest);
+        try {
+            File.Copy(source,temp);
+            if (File.Exists(dest)) File.Replace(temp,dest,null);
+            else File.Move(temp,dest);
+        } finally {
+            try { File.Delete(temp); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
     internal static void Apply(string dir, string work, string token)
     {
@@ -189,12 +251,29 @@ static class Installer
     {
         foreach (var name in File.ReadAllLines(Portable.Safe(work,"originals"))) {
             Portable.Allow(name);
-            Replace(Portable.Safe(work,"backup/" + name),Portable.Safe(dir,name),work);
+            string source = Portable.Safe(work,"backup/" + name);
+            string dest = Portable.Safe(dir,name);
+            // Legacy hosts release their mutex before Windows unloads the EXE.
+            // Only retry transient lock/access failures, leaving pending intact on failure.
+            for (int attempt = 0; ; attempt++) {
+                try { Replace(source,dest,work); break; }
+                catch (Exception error) {
+                    if (attempt >= 10 || !IsFileLock(error)) throw;
+                    Thread.Sleep(150);
+                }
+            }
         }
         foreach (var name in File.ReadAllLines(Portable.Safe(work,"added"))) {
             Portable.Allow(name);
-            File.Delete(Portable.Safe(dir,name));
+            try { File.Delete(Portable.Safe(dir,name)); }
+            catch (DirectoryNotFoundException) { /* Apply never created this subtree. */ }
         }
         File.Delete(Portable.Safe(dir,Portable.Pending));
+    }
+    static bool IsFileLock(Exception error)
+    {
+        if (!(error is IOException) && !(error is UnauthorizedAccessException)) return false;
+        int code = error.HResult & 0xffff;
+        return code == 5 || code == 32 || code == 33;
     }
 }

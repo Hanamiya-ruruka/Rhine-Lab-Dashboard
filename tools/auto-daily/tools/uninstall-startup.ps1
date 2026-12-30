@@ -14,28 +14,30 @@ function New-BackupDirectory {
 }
 
 $key = Get-Item -LiteralPath $runKey -ErrorAction SilentlyContinue
-if ($key -and $key.GetValueNames() -contains $valueName) {
-    if ($PSCmdlet.ShouldProcess("HKCU Run\$valueName", 'Back up and remove startup entry')) {
-        $backupDir = New-BackupDirectory
-        [pscustomobject]@{
-            Name = $valueName
-            Value = $key.GetValue($valueName, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-            Kind = $key.GetValueKind($valueName).ToString()
-        } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $backupDir 'startup.json') -Encoding UTF8
-        Remove-ItemProperty -LiteralPath $runKey -Name $valueName
-        Write-Output "Removed $valueName. Backup: $backupDir"
+try {
+    if ($key -and $key.GetValueNames() -contains $valueName) {
+        if ($PSCmdlet.ShouldProcess("HKCU Run\$valueName", 'Back up and remove startup entry')) {
+            $backupDir = New-BackupDirectory
+            [pscustomobject]@{
+                Name = $valueName
+                Value = $key.GetValue($valueName, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                Kind = $key.GetValueKind($valueName).ToString()
+            } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $backupDir 'startup.json') -Encoding UTF8
+            Remove-ItemProperty -LiteralPath $runKey -Name $valueName
+            Write-Output "Removed $valueName. Backup: $backupDir"
+        }
     }
-}
+} finally { if ($key) { $key.Dispose() } }
 
 if ($StopWatcher) {
-    $scriptPattern = '^\s*(?:"[^"]*\\pythonw\.exe"|\S*pythonw\.exe)\s+(?:"' +
+    $scriptPattern = '^\s*(?:"(?:[^"]*\\)?py(?:thon)?w?(?:\.exe)?"|(?:\S*\\)?py(?:thon)?w?(?:\.exe)?)\s+(?:(?:-B|-u|-3(?:\.\d+)?(?:-32|-64)?)\s+)*(?:"' +
         [regex]::Escape($watchScript) + '"|' + [regex]::Escape($watchScript) + ')\s+--watch(?:\s|$)'
-    $watchers = Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" |
+    $watchers = Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe' OR Name='py.exe' OR Name='pyw.exe'" |
         Where-Object { $_.CommandLine -match $scriptPattern }
     foreach ($watcher in $watchers) {
         if ($PSCmdlet.ShouldProcess("watcher PID $($watcher.ProcessId)", 'Back up session data and stop')) {
             if (-not $backupDir) { $backupDir = New-BackupDirectory }
-            foreach ($name in 'runtime.json', 'open-sessions.json') {
+            foreach ($name in 'runtime.json', 'ledger-history.json', 'open-sessions.json') {
                 $dataFile = Join-Path (Join-Path $watchRoot 'data') $name
                 if (Test-Path -LiteralPath $dataFile -PathType Leaf) {
                     Copy-Item -LiteralPath $dataFile -Destination $backupDir

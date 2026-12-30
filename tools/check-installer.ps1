@@ -12,10 +12,24 @@ foreach ($name in 'old','new') {
     @"
 using System;
 using System.IO;
+using System.Windows.Forms;
 [assembly:System.Reflection.AssemblyVersion("$version")]
 class Mock {
-    static void Main() {
+    [STAThread]
+    static void Main(string[] args) {
+        if (args.Length > 0) { System.Threading.Thread.Sleep(800); return; }
         var id = Environment.GetEnvironmentVariable("RHINE_TRIAL");
+        if (id != null && File.Exists("hang")) {
+            using (var window = new Form { Text = "Rhine isolated trial fixture" }) {
+                window.Shown += (s,e) => {
+                    using (var process = System.Diagnostics.Process.GetCurrentProcess())
+                        File.WriteAllText("trial.pid",process.Id.ToString());
+                };
+                window.FormClosing += (s,e) => { e.Cancel = true; File.WriteAllText("close-requested",""); };
+                Application.Run(window);
+            }
+            return;
+        }
         if (id != null && !File.Exists("fail")) {
             File.WriteAllText(Path.Combine(".rhine-" + id,"ready"),"ok");
             System.Threading.Thread.Sleep(600);

@@ -9,6 +9,13 @@ const STORAGE_KEY = "game_checklist_auto_reset_v3";
   const timed = daily.cloneNode(true);
   document.querySelector('.time-clock .time-hm').prepend(timed);
   const toggle = () => host.postMessage('rhine:toggle-fullscreen');
+  const escapeTargets = [
+    'dialog[open]', '#specimenPanel:not([hidden])', '.modal-overlay.open',
+    '#rhine-hold-ring[data-active]', 'html[data-intercept]', 'html[data-rotation-hold]',
+    '#rhine-shell:not([data-daily-off]) :is(.daily-tools[open],.stage-console.expanded)',
+    '#ui-timed[data-locked]:not([inert])',
+    '#ui-ledger:not([inert]) :is(#led-drawerBackdrop:not([hidden]),#led-rows.expanded,#led-close)'
+  ].join(',');
   let fullscreen = false;
   for (const button of [daily, timed]) button.addEventListener('click', toggle);
   host.addEventListener('message', ({data}) => {
@@ -21,8 +28,8 @@ const STORAGE_KEY = "game_checklist_auto_reset_v3";
     }
   });
   window.addEventListener('keydown', e => {
-    if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    const escape = e.key === 'Escape' && fullscreen && !document.querySelector('dialog[open]');
+    if (e.isComposing || e.keyCode===229 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const escape = e.key === 'Escape' && fullscreen && !document.querySelector(escapeTargets);
     if (!escape && e.key !== 'F11') return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -48,6 +55,25 @@ const defaultGames = [
 
 const PLACEHOLDER_NAME = "***";
 
+// Commit retired IDs alongside the edit. Dropping a large result must not
+// make an old write eligible to run again after a restart.
+function assistantReceiptState(source, additions){
+  const merged = Object.assign(Object.create(null), source.assistantReceipts);
+  const retired = source.retiredAssistantIds ?? [];
+  if(!Array.isArray(retired) || retired.some(id=>typeof id!=='string')) throw new Error(uiText('无效的存档格式'));
+  // Integer-looking request IDs are enumerated numerically by JavaScript.
+  const order = key => Number.isSafeInteger(merged[key]?.sequence) ? merged[key].sequence : 0;
+  let sequence = 0;
+  for(const key of Object.keys(merged)) sequence = Math.max(sequence, order(key));
+  for(const [key, receipt] of Object.entries(additions || {})){
+    merged[key] = {...receipt, sequence: ++sequence};
+  }
+  const keys = Object.keys(merged).sort((a,b) => order(a)-order(b));
+  const evicted = keys.slice(0, Math.max(0, keys.length - 512));
+  for(const key of evicted) delete merged[key];
+  return {assistantReceipts:merged, retiredAssistantIds:retired.concat(evicted)};
+}
+
 // 存档里的 "***"/空名只是占位：只在渲染与统计层过滤，
 // 绝不从 state.games 删除——history / weeklyHistory 按下标对齐，删了就错位。
 function isActiveGame(game){
@@ -60,10 +86,11 @@ const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const RESET_HOUR = 5;
 
 const DESKTOP = location.hostname === "127.0.0.1" || location.hostname === "app.local";
-const TOKEN = location.pathname.split("/")[1] || "";
+const TOKEN = window.rhineWebToken || "";
 let state;
 let nativeRaw = null;
 let saveQueue = Promise.resolve();
+let importingArchive = false;
 let noticeTimer;
 let saveRevision = 0;
 
@@ -81,7 +108,7 @@ async function api(endpoint, body, revision = saveRevision){
       body: body === undefined ? undefined : JSON.stringify(body)
     });
     const result = await response.json();
-    if(!response.ok) throw new Error(result.error || uiText("操作失败"));
+    if(!response.ok) throw Object.assign(new Error(result.error || uiText("操作失败")), {status:response.status});
     return result;
   } catch(error) {
     if(error.name === 'AbortError') throw new Error(uiText('操作超时，请重试；若文件选择窗口已打开，请先关闭它'));
@@ -110,14 +137,14 @@ function normalizeState(parsed){
   const num = value => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
   const history = source => Object.fromEntries(Object.entries(source || {}).filter(([key,value]) => Array.isArray(value)).map(([key,value]) => [key,value.map(v => v == null ? null : !!v)]));
   return {
-    lastDailyKey: /^\d{4}-\d{2}-\d{2}$/.test(parsed.lastDailyKey || "") ? parsed.lastDailyKey : dailyKey(now),
-    lastWeeklyKey: /^\d{4}-W\d{2}$/.test(parsed.lastWeeklyKey || "") ? parsed.lastWeeklyKey : weeklyKey(now),
+    lastDailyKey: typeof parsed.lastDailyKey === "string" && validVersionDate(parsed.lastDailyKey) ? parsed.lastDailyKey : dailyKey(now),
+    lastWeeklyKey: /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/.test(parsed.lastWeeklyKey || "") ? parsed.lastWeeklyKey : weeklyKey(now),
     history:history(parsed.history), weeklyHistory:history(parsed.weeklyHistory),
     lastDailyCompleteKey:parsed.lastDailyCompleteKey || "",
     trackedIds:Array.isArray(parsed.trackedIds) ? parsed.trackedIds.filter(id=>typeof id==='string') : undefined,
-    assistantReceipts: Object.assign(Object.create(null), parsed.assistantReceipts),
+    ...assistantReceiptState(parsed),
     games:parsed.games.map(g => {
-      const item = newGame(String(g.name ?? "新游戏"));
+      const item = newGame(String(g.name ?? uiText("新游戏")));
       if(typeof g.id === "string" && g.id && !ids.has(g.id)) item.id = g.id;
       ids.add(item.id); item.launchPath = String(g.launchPath || "");
       item.processName = typeof g.processName==='string' ? g.processName : '';
@@ -206,7 +233,7 @@ function save(){ return enqueueSave(); }
 function saveWithFeedback(key){
   save();
   if(!key) return;
-  // Several rapid edits may be coalesced into the last snapshot.
+  // Wait for every write already queued by the interaction.
   const confirmed = awaitPendingStateSaves().then(() => true, () => false);
   window.RhineAudio?.voice(key, {confirmed});
 }
@@ -217,7 +244,7 @@ function enqueueSave(projectGames){
   const status = document.getElementById("saveStatus");
   status.textContent = uiText("保存中…");
   saveQueue = saveQueue.catch(() => {}).then(async () => {
-    if(!projectGames && revision !== saveRevision) return;
+    // A later settings projection may fail. Commit earlier edits independently.
     const snapshot = projectGames ? projectGames(state) : state;
     if(DESKTOP) await api("save", snapshot, revision);
     else localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
@@ -261,7 +288,7 @@ function render(){
 function applyName(id, value){
   const g = gameById(id); if(!g) return false;
   const name = String(value == null ? "" : value).replace(/\s+/g, " ").trim();
-  if(!name) return false;
+  if(!name || name === PLACEHOLDER_NAME) return false;
   if(name === g.name) return true;
   g.name = name;
   save();
@@ -380,7 +407,7 @@ function applyGuarantee(id, pool, value){
   return true;
 }
 
-function autoResetIfNeeded(){
+function autoResetIfNeeded(persist = true){
   const now = new Date();
   const currentDaily = dailyKey(now);
   const currentWeekly = weeklyKey(now);
@@ -400,7 +427,7 @@ function autoResetIfNeeded(){
   });
 
   // 日常：跨过 05:00 后，记录上一个日常周期，然后清空
-  if(state.lastDailyKey !== currentDaily){
+  if(state.lastDailyKey < currentDaily){
     // 如果用户已经点过“记录今天并清空日常”，这里不能用清空后的状态覆盖已有记录。
     if(!Array.isArray(state.history[state.lastDailyKey])){
       recordDailySnapshot(state.lastDailyKey, state.games.map(g => !!g.daily));
@@ -408,8 +435,9 @@ function autoResetIfNeeded(){
 
     const missingDays = diffDailyKeys(state.lastDailyKey, currentDaily) - 1;
     if(missingDays > 0){
-      let d = keyToDate(state.lastDailyKey);
-      for(let i = 0; i < missingDays; i++){
+      const d = keyToDate(currentDaily);
+      d.setUTCDate(d.getUTCDate() - Math.min(35, missingDays) - 1);
+      for(let i = 0; i < Math.min(35, missingDays); i++){
         d.setUTCDate(d.getUTCDate() + 1);
         const missingKey = dateToKey(d);
         if(!Array.isArray(state.history[missingKey])){
@@ -423,7 +451,7 @@ function autoResetIfNeeded(){
     changed = true;
   }
 
-  if(state.lastWeeklyKey !== currentWeekly){
+  if(state.lastWeeklyKey < currentWeekly){
     // 周常：跨过周一 05:00 后，记录上一个周常周期，然后清空。
     // 勾选时也会实时写入草稿，这里再补一次，避免刷新/打开时机导致“无记录”。
     recordWeeklySnapshot(state.lastWeeklyKey, state.games.map(g => !!g.weekly));
@@ -433,7 +461,7 @@ function autoResetIfNeeded(){
   }
 
   trimHistory();
-  if(changed) save();
+  if(changed && persist) save();
   return changed;
 }
 
@@ -515,6 +543,16 @@ function renderCalendar(){
   el.innerHTML = html;
 }
 
+for(const [id, action] of Object.entries({
+  clearDaily: manualClearDaily,
+  clearWeekly: manualClearWeekly,
+  logLastWeek: recordLastWeekNow,
+  logToday: recordTodayNow,
+  resetTerminal: resetEverything
+})){
+  document.getElementById(id).addEventListener('click', () => action());
+}
+
 function manualClearDaily(){
   recordTodayNow(uiText("确定要把当前日常状态记录到今天，并清空所有日常勾选吗？"));
 }
@@ -537,7 +575,10 @@ function manualClearWeekly(){
 
 function resetEverything(){
   if(!confirm(uiText("确定要全部重置吗？游戏名、勾选状态、月卡剩余、抽卡记录、大保底状态、小日历都会恢复初始状态。"))) return;
+  // The daily reset leaves the separate playtime selection intact.
+  const trackedIds = state.trackedIds;
   state = freshState();
+  state.trackedIds = trackedIds;
   save();
   render();
 }
@@ -553,8 +594,7 @@ function dateToKey(d){
 }
 
 function keyToDate(key){
-  const [y,m,d] = key.split("-").map(Number);
-  return new Date(Date.UTC(y, m-1, d));
+  return new Date(key + "T00:00:00Z");
 }
 
 function diffDailyKeys(fromKey, toKey){
@@ -681,10 +721,15 @@ async function pollAssistant(){
           ? {ok:false, code:"not_executed", message:"终端正在关闭，指令未执行"}
           : await executeAssistantCommand(command.request, command.signature, command.localWatcher === true);
         // Retry only the receipt. Never re-execute an action after a lost response.
-        let received = false;
-        while(!received){
-          try{ await api("assistant/complete", {requestId:command.requestId,lease:command.lease,result}); received = true; }
-          catch(error){ await new Promise(resolve => setTimeout(resolve, 2000)); }
+        for(let attempt=0; attempt<4; attempt++){
+          try{ await api("assistant/complete", {requestId:command.requestId,lease:command.lease,result}); break; }
+          catch(error){
+            if(window.terminalClosing || attempt===3 || (error.status>=400 && error.status<500 && error.status!==429)) {
+              console.warn("Assistant receipt unconfirmed", command.requestId);
+              break;
+            }
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          }
         }
       } finally { finish(); }
     }catch(error){ await new Promise(resolve => setTimeout(resolve, 2000)); }
@@ -694,13 +739,18 @@ async function flushAssistantSave(){
   await save();
   await awaitPendingStateSaves();
 }
-async function awaitPendingStateSaves(){
+async function awaitPendingStateSaves({replacingState = false} = {}){
   // Edits made during a save may have queued a more recent snapshot.
   let pending;
-  do{ pending = saveQueue; await pending; }while(pending !== saveQueue);
+  do{
+    pending = saveQueue;
+    try { await pending; }
+    catch(error) { if(!replacingState) throw error; }
+  }while(pending !== saveQueue);
 }
 async function executeAssistantCommand(request, signature, localWatcher = false){
   try{
+    if(importingArchive) return {ok:false,code:'not_executed',message:uiText('正在读取本地档案')};
     if(localWatcher && request?.action !== 'list' && !(request?.action === 'set_completion' &&
       request.field === 'daily' && request.done === true && request.expectedDay && Number.isSafeInteger(request.expectedDailyRevision)))
       return {ok:false,code:'unsupported',message:'不支持的计时操作'};
@@ -781,7 +831,9 @@ async function executeAssistantCommand(request, signature, localWatcher = false)
       game[field] = expected;
       const success = {ok:true,applied:true,saved:true,message,before,added,game:assistantGameSnapshot(game)};
       if(signature && (request.action === "add_pulls" || request.action === "topup_monthcard")){
-        state.assistantReceipts[request.requestId] = {signature, result:success};
+        Object.assign(state, assistantReceiptState(state, {
+          [request.requestId]: {signature, result:success}
+        }));
       }
       render();
       try{ await flushAssistantSave(); }
@@ -917,17 +969,49 @@ function setupSettings(){
   });
   document.getElementById('importButton').addEventListener('click',()=>document.getElementById('importFile').click());
   document.getElementById('importFile').addEventListener('change',async e=>{
-    const file=e.target.files[0];if(!file)return;
+    const file=e.target.files[0];if(!file || importingArchive || window.terminalClosing)return;
     try{
       if(file.size>4*1024*1024)throw new Error(uiText('文件过大'));
       const data=JSON.parse(await file.text());const replacement=normalizeState(data.state||data);
       if(!confirm(uiText('导入会替换游戏设置和日常记录，账本和计时时长保持不变。是否继续？')))return;
-      const previous=state;
-      // Older daily exports included the time page's local selection.
-      replacement.trackedIds=previous.trackedIds;
-      state=replacement;
-      try{autoResetIfNeeded();await save();}catch(error){state=previous;throw error;}
-      render();dialog.dispatchEvent(new Event('games-replaced'));notify(uiText('日常记录已导入'));
+      if(importingArchive || window.terminalClosing) return;
+      importingArchive=true;
+      const shell=document.getElementById('rhine-shell');
+      const previousInert=[shell.inert,dialog.inert];
+      shell.inert=dialog.inert=true;
+      try {
+        await assistantInFlight;
+        await awaitPendingStateSaves({replacingState:true});
+        if(window.terminalClosing) return;
+        const previous=state;
+        replacement.trackedIds=previous.trackedIds;
+        state=replacement;
+        let write;
+        try {
+          autoResetIfNeeded(false);
+          write=save();
+          await write;
+        } catch(error) {
+          state=previous;
+          // A failed response may follow a committed write. Only clear this
+          // rejection if the host confirms the rolled-back view is durable.
+          let persisted;
+          try {
+            persisted=DESKTOP ? JSON.stringify((await api('state')).state) : localStorage.getItem(STORAGE_KEY);
+          } catch { /* An unverified write must still block a reload. */ }
+          if(write===saveQueue && persisted===JSON.stringify(previous)){
+            saveQueue=Promise.resolve();
+            document.getElementById('saveStatus').textContent=uiText('已保存');
+          }
+          throw error;
+        }
+        render();
+        dialog.dispatchEvent(new Event('games-replaced'));
+        notify(uiText('日常记录已导入'));
+      } finally {
+        [shell.inert,dialog.inert]=previousInert;
+        importingArchive=false;
+      }
     }catch(error){notify(uiText('导入失败：')+error.message);}finally{e.target.value='';}
   });
 }

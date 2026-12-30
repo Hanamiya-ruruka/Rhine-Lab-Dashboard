@@ -11,7 +11,7 @@ $exePath = Join-Path $OutputDirectory 'RhineTerminal.exe'
 $iconPath = Join-Path $projectDir 'web\app-win.ico'
 $publicKey = Join-Path $buildDir 'release.pub'
 $hashPath = Join-Path $buildDir 'build.txt'
-$csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$csc = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 
 if (-not (Test-Path $csc)) { throw "找不到 C# 编译器：$csc" }
 

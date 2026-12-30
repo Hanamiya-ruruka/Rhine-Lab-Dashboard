@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -18,6 +18,8 @@ public partial class RhineTerminal
 
     readonly object assistantLock = new object();
     readonly SemaphoreSlim assistantWake = new SemaphoreSlim(0, 1);
+    int assistantWaiters;
+    bool assistantStopped;
     readonly Queue<AssistantJob> assistantQueue = new Queue<AssistantJob>();
     readonly Dictionary<string, AssistantJob> assistantJobs = new Dictionary<string, AssistantJob>();
     string assistantSettingsFile, assistantEndpointFile;
@@ -46,10 +48,10 @@ public partial class RhineTerminal
     {
         try
         {
-            if (File.Exists(assistantSettingsFile))
+            string raw = ReadOptionalSnapshotText(assistantSettingsFile);
+            if (raw != null)
             {
-                var settings = Json().DeserializeObject(File.ReadAllText(assistantSettingsFile, utf8))
-                    as Dictionary<string, object>;
+                var settings = Json().DeserializeObject(raw) as Dictionary<string, object>;
                 if (settings != null) return settings;
             }
         }
@@ -60,7 +62,7 @@ public partial class RhineTerminal
 
     void StartAssistantListener()
     {
-        File.Delete(assistantEndpointFile);
+        DeleteAssistantEndpoint();
         string token;
         var randomBytes = new byte[16];
         using (var random = RandomNumberGenerator.Create())
@@ -107,11 +109,24 @@ public partial class RhineTerminal
 
     void StopAssistantListener()
     {
+        lock (assistantLock)
+        {
+            if (assistantStopped) return;
+            assistantStopped = true;
+            DrainAssistantWaiters();
+        }
         if (assistantListener == null) return;
         Application.ApplicationExit -= OnAssistantApplicationExit;
         assistantListener.Close();
         assistantListener = null;
-        File.Delete(assistantEndpointFile);
+        DeleteAssistantEndpoint();
+    }
+
+    void DeleteAssistantEndpoint()
+    {
+        try { File.Delete(assistantEndpointFile); }
+        catch (IOException ex) { Trace("IPC " + ex.Message); }
+        catch (UnauthorizedAccessException ex) { Trace("IPC " + ex.Message); }
     }
 
     async void AcceptAssistantRequests(HttpListener listener, string token)
@@ -121,19 +136,34 @@ public partial class RhineTerminal
             while (listener.IsListening)
             {
                 var context = await listener.GetContextAsync().ConfigureAwait(false);
-                ThreadPool.QueueUserWorkItem(_ => ServeAssistantRequest(context, token));
+                // Keep request I/O independent of the accept loop. The handler
+                // owns all transport errors, including a client disappearing at close.
+                QueueAssistantRequest(context, token);
             }
         }
         catch (ObjectDisposedException) { }
         catch (HttpListenerException) { }
+        catch (Exception error) { Trace("IPC accept " + error.GetType().Name); }
     }
 
-    async void ServeAssistantRequest(HttpListenerContext context, string token)
+    void QueueAssistantRequest(HttpListenerContext context, string token)
     {
-        var request = context.Request;
-        var response = context.Response;
+        lock (assistantLock)
+        {
+            if (assistantStopped) { context.Response.Abort(); return; }
+        }
+        Task.Run(() => ServeAssistantRequest(context, token)).ContinueWith(task =>
+        {
+            if (task.IsFaulted) Trace("IPC request " + task.Exception.GetBaseException().GetType().Name);
+        }, TaskScheduler.Default);
+    }
+
+    async Task ServeAssistantRequest(HttpListenerContext context, string token)
+    {
         try
         {
+            var request = context.Request;
+            var response = context.Response;
             string secret = watcherSecret;
             bool localWatcher = secret != null && String.Equals(request.Headers["X-Desktop-Token"], secret, StringComparison.Ordinal);
             if ((!localWatcher && !String.Equals(request.Headers["X-Desktop-Token"], token, StringComparison.Ordinal)) ||
@@ -170,7 +200,11 @@ public partial class RhineTerminal
         catch (IOException) { }
         catch (HttpListenerException) { }
         catch (ObjectDisposedException) { }
-        finally { response.Close(); }
+        catch (Exception ex) { Trace("IPC " + ex.GetType().Name); }
+        finally {
+            try { context.Response.Close(); }
+            catch (Exception ex) { Trace("IPC close " + ex.GetType().Name); }
+        }
     }
 
     static async Task<string> ReadAssistantBodyAsync(HttpListenerRequest request)
@@ -193,7 +227,7 @@ public partial class RhineTerminal
     {
         lock (assistantLock)
         {
-            if (assistantWake.CurrentCount == 0) assistantWake.Release();
+            if (!assistantStopped && assistantWake.CurrentCount == 0) assistantWake.Release();
         }
     }
 
@@ -262,6 +296,14 @@ public partial class RhineTerminal
         return AssistantJson(new { ok = true, enabled });
     }
 
+    // Called under assistantLock. Each departing waiter wakes the next, including
+    // WebView polls that never passed through the HTTP listener.
+    void DrainAssistantWaiters()
+    {
+        if (assistantWaiters == 0) assistantWake.Dispose();
+        else if (assistantWake.CurrentCount == 0) assistantWake.Release();
+    }
+
     async Task<AssistantJob> PollAssistantAsync()
     {
         var elapsed = Stopwatch.StartNew();
@@ -269,6 +311,7 @@ public partial class RhineTerminal
         {
             lock (assistantLock)
             {
+                if (assistantStopped) return null;
                 while (assistantQueue.Count > 0)
                 {
                     var job = assistantQueue.Dequeue();
@@ -278,9 +321,21 @@ public partial class RhineTerminal
                     if (assistantQueue.Count > 0) WakeAssistantPoll();
                     return job;
                 }
+                assistantWaiters++;
             }
-            int remaining = 5000 - (int)elapsed.ElapsedMilliseconds;
-            if (remaining > 0) await assistantWake.WaitAsync(remaining).ConfigureAwait(false);
+            try
+            {
+                int remaining = 5000 - (int)elapsed.ElapsedMilliseconds;
+                if (remaining > 0) await assistantWake.WaitAsync(remaining).ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (assistantLock)
+                {
+                    assistantWaiters--;
+                    if (assistantStopped) DrainAssistantWaiters();
+                }
+            }
         }
         return null;
     }
@@ -431,12 +486,12 @@ public partial class RhineTerminal
                 var expiration = DateTime.UtcNow.AddMinutes(-10);
                 var expired = new List<string>();
                 foreach (var job in assistantJobs.Values)
-                    if (job.ReadOnly && job.Result != null && job.CreatedAt < expiration) expired.Add(job.Id);
+                    if (job.ReadOnly && job.Finished.Task.IsCompleted && job.CreatedAt < expiration) expired.Add(job.Id);
                 foreach (var id in expired) assistantJobs.Remove(id);
                 if (assistantJobs.Count >= 4096)
                     return AssistantJson(AssistantError(requestId, "session_full", "本次运行的AI指令记录已满，请退出并重新打开小助手"));
                 int waiting = 0;
-                foreach (var job in assistantJobs.Values) if (job.Result == null) waiting++;
+                foreach (var job in assistantJobs.Values) if (!job.Finished.Task.IsCompleted) waiting++;
                 if (waiting >= 6)
                     return AssistantJson(AssistantError(requestId, "busy", "AI指令正在处理，请稍后重试"));
                 current = new AssistantJob
@@ -454,11 +509,15 @@ public partial class RhineTerminal
 
         lock (assistantLock)
         {
+            // End the wait, not the lease. An unacknowledged command must never
+            // be queued a second time, but cannot occupy an active slot forever.
+            current.Finished.TrySetResult(true);
             if (current.Result == null && !current.Dispatched)
             {
                 current.Result = AssistantError(requestId, "not_executed", "小助手界面未响应，指令未执行。请打开窗口后重试");
-                current.Finished.TrySetResult(true);
             }
+            if (current.Result == null && (action == "add_ledger" || action == "add_pulls" || action == "topup_monthcard"))
+                current.Result = FindCommittedAssistantResult(requestId, signature, action == "add_ledger" ? ledgerFile : stateFile);
             return AssistantJson(current.Result ?? AssistantError(requestId, "outcome_unknown",
                 "指令已交给界面，尚未收到结果。不要重复启动；使用相同RequestId查询结果或检查界面"));
         }
@@ -470,7 +529,16 @@ public partial class RhineTerminal
         {
             var document = ReadOptionalJson<Dictionary<string, object>>(path);
             object rawReceipts, rawReceipt, result;
-            if (document == null || !document.TryGetValue("assistantReceipts", out rawReceipts)) return null;
+            if (document == null) return null;
+            object archived;
+            if (document.TryGetValue("retiredAssistantIds", out archived))
+            {
+                var ids = archived as System.Collections.IList;
+                if (ids == null) throw new InvalidDataException("历史指令编号格式无效");
+                if (ids.Contains(requestId))
+                    return AssistantError(requestId, "receipt_expired", "该指令已执行，详细回执已过期，请核对记录。请勿重复提交");
+            }
+            if (!document.TryGetValue("assistantReceipts", out rawReceipts)) return null;
             var receipts = rawReceipts as Dictionary<string, object>;
             if (receipts == null) throw new InvalidDataException("指令回执格式无效");
             if (!receipts.TryGetValue(requestId, out rawReceipt)) return null;

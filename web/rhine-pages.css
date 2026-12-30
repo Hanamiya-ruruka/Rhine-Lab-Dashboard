@@ -63,22 +63,6 @@
   place-items: center;
 }
 
-/* Keep the card bodies in the space between the fixed daily sidebars. */
-@media not all and (orientation: portrait) and (max-width: 1300px) {
-  #orbitNodes .orbit-node {
-    --orbit-card-width: clamp(120px, calc(50vw - 600px), 238px);
-    width: var(--orbit-card-width);
-  }
-
-  #orbitNodes .side-left {
-    left: max(var(--orbit-x), calc(50% - 50vw + 474px + var(--orbit-card-width)));
-  }
-
-  #orbitNodes .side-right {
-    left: min(var(--orbit-x), calc(50% + 50vw - 504px - var(--orbit-card-width)));
-  }
-}
-
 #rhine-shell[data-daily-off] > :is(.hud-tl, .hud-tr, .left-rail, .archive-inline, .hud-bl, .hud-br, .specimen-panel),
 #rhine-shell[data-daily-off] #orbitCalloutLines {
   opacity: 0;

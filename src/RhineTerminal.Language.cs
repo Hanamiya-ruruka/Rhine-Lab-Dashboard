@@ -16,8 +16,9 @@ public partial class RhineTerminal
         try
         {
             string path = Path.Combine(home, LanguageFile);
-            if (!File.Exists(path)) return;
-            string saved = File.ReadAllText(path).Trim();
+            string raw = ReadOptionalSnapshotText(path);
+            if (raw == null) return;
+            string saved = raw.Trim();
             if (saved == "en" || saved == "ja") uiLanguage = saved;
         }
         catch (IOException) { }
@@ -82,6 +83,7 @@ public partial class RhineTerminal
             { "请填写完整的程序路径", new[] { "Enter the full path to the program.", "プログラムのフルパスを入力してください。" } },
             { "请选择 .exe 程序、.lnk 快捷方式或 Steam 启动链接", new[] { "Select an .exe file, an .lnk shortcut or a Steam launch link.", ".exe ファイル、.lnk ショートカット、または Steam の起動リンクを選択してください。" } },
             { "启动文件不存在，请在设置中重新选择", new[] { "Launch file not found. Select it again in Settings.", "起動ファイルが見つかりません。設定で選び直してください。" } },
+            { "快捷方式无效，请在设置中重新选择", new[] { "The shortcut is invalid. Select it again in Settings.", "ショートカットが無効です。設定で選び直してください。" } },
             { "选择游戏程序或快捷方式", new[] { "Select a game executable or shortcut", "ゲームの実行ファイルまたはショートカットを選択" } },
             { "程序与快捷方式 (*.exe;*.lnk)|*.exe;*.lnk|所有文件 (*.*)|*.*", new[] { "Programs and shortcuts (*.exe;*.lnk)|*.exe;*.lnk|All files (*.*)|*.*", "プログラムとショートカット (*.exe;*.lnk)|*.exe;*.lnk|すべてのファイル (*.*)|*.*" } },
             { "保存未确认", new[] { "Save not confirmed", "保存を確認できませんでした" } },
