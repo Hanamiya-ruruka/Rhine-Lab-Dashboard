@@ -160,6 +160,10 @@ function setupUpdates(dialog) {
   const section = by('updateSection'), toggle = by('updateAuto'), check = by('updateCheck');
   const settings = by('settingsButton'), notes = by('updateNotes'), result = by('updateResult');
   const install = by('updateInstall');
+  const summary = document.createElement('div');
+  summary.id = 'releaseSummary';
+  summary.hidden = true;
+  section.append(summary);
   const title = settings.title;
   let state, timer, busy = false, hidden = false, due = 0;
   function acknowledge() {
@@ -191,6 +195,8 @@ function setupUpdates(dialog) {
     by('updateTime').textContent = data.checkedAt ? uiText('上次成功检查') + ' ' +
       new Date(data.checkedAt).toLocaleString(RhineI18n.locale) : uiText('尚未检查更新');
     notes.hidden = !data.latest;
+    summary.textContent = data.notes || '';
+    summary.hidden = !data.latest || !data.notes || !(data.available || data.latest === data.current);
     install.hidden = !data.available || !data.delivery || data.delivery === 'source';
     install.textContent = uiText(['ready','waiting','installing'].includes(data.delivery) ? '重启并安装' : '一键更新');
     result.textContent = !data.latest ? '' : uiText(data.available ? '发现新版本' :
@@ -268,6 +274,7 @@ function setupTerminalSettings(dialog) {
       status.textContent = uiText('切换语言失败，请确认数据已保存。');
     }
   };
+  const monitor = setupWatcherMonitor(by('watchMonitor'));
   function switchTab(tab) {
     if (busy) return;
     if (editor.dirty() && tab.dataset.panel!=='games') {
@@ -280,6 +287,7 @@ function setupTerminalSettings(dialog) {
     if (!editor.dirty()) status.textContent = tab.dataset.panel==='games' ? uiText('已保存') :
       tab.dataset.panel==='storage' ? uiText('导入前建议先备份存档') : uiText('修改后自动保存');
     dialog.querySelector('.config-panel:not([hidden])').scrollTop=0;
+    if (tab.dataset.panel==='services') monitor();
   }
   for (const tab of tabs) tab.onclick = () => switchTab(tab);
   function display() {
@@ -320,7 +328,7 @@ function setupTerminalSettings(dialog) {
       by('updateSection').scrollIntoView({block:'nearest'});
     if (!DESKTOP) status.textContent = uiText('请在桌面终端中管理系统设置。');
     else load();
-    refresh = setInterval(() => { if (!by('services').hidden) load(); }, 5000);
+    refresh = setInterval(() => { if (!by('services').hidden) { load(); monitor(); } }, 5000);
   };
   const canClose = ()=>!busy && (!editor.dirty() || confirm(uiText('游戏配置尚未保存。放弃本次修改并关闭？')));
   by('closeSettings').onclick=()=>{ if (canClose()) dialog.close(); };
@@ -353,4 +361,172 @@ function setupTerminalSettings(dialog) {
       finally { setBusy(false); }
     });
   }
+}
+
+// Read only the managed watcher's snapshot. Editing never touches daily commands.
+function setupWatcherMonitor(root) {
+  const lang = document.documentElement.lang.slice(0,2);
+  const t = (cn,en,ja) => lang==='ja' ? ja : lang==='en' ? en : cn;
+  function el(parent,tag,text,cls) {
+    const node=document.createElement(tag);
+    if (cls) node.className=cls;
+    if (text!=null) node.textContent=text;
+    parent.append(node);
+    return node;
+  }
+  function button(parent,label,click) {
+    const b=el(parent,'button',label);
+    b.type='button';
+    b.onclick=click;
+    return b;
+  }
+  const clock = iso => new Date(Date.parse(iso)+32400000).toISOString().slice(0,19);
+  const stamp = iso => clock(iso).slice(5).replace('T',' ');
+  const duration = n => [Math.floor(n/3600),Math.floor(n%3600/60),Math.floor(n%60)]
+    .map(x=>String(x).padStart(2,'0')).join(':');
+  const heading=el(root,'div',null,'wm-head');
+  el(heading,'strong',t('计时诊断','Timer diagnostics','計測診断'));
+  const status=el(heading,'span');
+  const rules=el(root,'div',null,'wm-rules');
+  const bar=el(root,'div',null,'wm-head');
+  el(bar,'strong',t('最近 100 场与修正记录','Last 100 sessions & edits','直近100件と修正履歴'));
+  const add=button(bar,t('＋ 补录','＋ Add','＋ 追加'),()=>edit());
+  const notice=el(root,'div',null,'wm-note');
+  notice.setAttribute('role','status');
+  const form=el(root,'div',null,'wm-form');
+  form.hidden=true;
+  const history=el(root,'div',null,'wm-history');
+  let snapshot, submitting=false, waiting=false, loading=false, lastHistory='', enabled=false;
+  const reasons={
+    recovered:t('异常中断恢复','Recovered','中断から復元'),
+    manual:t('手动补录','Manual entry','手動追加'),
+    manual_cancel_detected:t('手动撤销打卡','Daily undone','手動で取消'),
+    track_only:t('仅计时','Time only','計測のみ'),
+    daily_already_true:t('已打卡','Already done','完了済み'),
+    readback_true:t('退出后打卡成功','Marked on exit','終了時に完了'),
+    monitoring_stopped:t('服务停止','Service stopped','サービス停止'),
+    monitoring_gap:t('采样中断','Sampling gap','計測中断'),
+    process_scan_failed:t('采样失败','Scan failed','取得失敗'),
+    start_day_expired:t('已跨日','Day expired','日付変更'),
+    awaiting_helper:t('等待连接','Waiting for connection','接続待ち')
+  };
+  reasons.disk_daily_true=reasons.daily_already_true;
+  const suspend=t('挂起残留已忽略','Suspended client ignored','停止中のプロセスを除外');
+  function edit(row) {
+    form.replaceChildren();
+    form.hidden=false;
+    const game=el(form,'select');
+    for(const name of row?[row.game]:snapshot.rules.map(r=>r.game)) game.add(new Option(name,name));
+    const fields=[t('开始','From','開始'),t('结束','To','終了')].map((label,i)=>{
+      const input=el(el(form,'label',label+' · JST '),'input');
+      input.type='datetime-local';
+      input.step=1;
+      input.required=true;
+      input.value=clock(row?(i?row.end:row.start):new Date(Date.now()-(i?0:3600000)).toISOString());
+      return input;
+    });
+    el(form,'small',t('仅调整时长统计，不补打卡。请避开已有时段。','Statistics only. Avoid existing intervals.','統計のみ変更。既存の時間帯との重複は不可。'));
+    button(form,t('保存','Save','保存'),()=>{
+      if (!fields.every(f=>f.reportValidity())) return;
+      const [start,end]=fields.map(f=>f.value+'+09:00');
+      submit({action:'save',game:game.value,id:row?.id||'',start,end});
+    });
+    button(form,t('取消','Cancel','キャンセル'),()=>{form.hidden=true;});
+    form.scrollIntoView({block:'nearest'});
+  }
+  const pending=t('等待下一次采样确认…','Waiting for next sample…','次の取得を待機中…');
+  async function submit(change) {
+    if(waiting || !enabled) return;
+    submitting=true;
+    waiting=crypto.randomUUID();
+    notice.textContent=pending;
+    try {
+      await api('monitor',{...change,nonce:waiting});
+      await refresh();
+    } catch(e) { waiting=false; notice.textContent=e.message; }
+    finally { submitting=false; }
+  }
+  function renderHistory(rows) {
+    const key=JSON.stringify(rows);
+    if(lastHistory===key) return;
+    lastHistory=key;
+    history.replaceChildren();
+    if(!rows.length) el(history,'small',t('暂无已结束会话','No closed sessions','終了したセッションなし'));
+    for(const r of rows) {
+      const line=el(history,'div',null,'wm-line');
+      const detail=el(line,'div');
+      el(detail,'b',r.game+' · '+duration(r.seconds));
+      el(detail,'small',stamp(r.start)+' → '+stamp(r.end)+' JST');
+      const below=/^duration_below_(\d+)/.exec(r.reason);
+      const reason=below?t('未达阈值','Below threshold','基準未満')+' '+below[1]+'s':reasons[r.reason]||r.reason||r.action;
+      el(detail,'small',[r.counted?t('已计时','Counted','集計済み'):t('未计时','Excluded','対象外'),
+        r.edited?t('已修正','Edited','修正済み'):'',r.suspended?suspend:'',reason].filter(Boolean).join(' · '));
+      const actions=el(line,'div',null,'wm-actions');
+      button(actions,t('修正','Edit','修正'),()=>edit(r));
+      if(r.counted && r.reason!=='manual')
+        button(actions,t('排除挂机','Exclude','除外'),()=>submit({id:r.id,action:'exclude'}));
+      if(r.edited) button(actions,t('撤销修正','Undo','元に戻す'),()=>submit({id:r.id,action:'undo'}));
+    }
+  }
+  async function refresh() {
+    if(loading || !DESKTOP || root.closest('section').hidden) return;
+    loading=true;
+    try {
+      const response=await api('monitor');
+      snapshot=response.data;
+      const stale=snapshot && Date.now()-Date.parse(snapshot.sample)>35000;
+      if(waiting && !response.pending && snapshot && snapshot.result?.nonce!==waiting && !submitting) {
+        waiting=false;
+        notice.textContent=t('修正未确认，请核对记录','Edit unconfirmed. Check history.','修正未確認。履歴を確認してください');
+      }
+      enabled=response.running && snapshot && !stale && !response.pending && !snapshot.failed;
+      status.textContent=!response.running?t('托管已停止','Stopped','停止中'):
+        !snapshot?t('等待首次采样','Waiting for sample','取得待ち'):
+        [stale?t('快照已过期','Stale','期限切れ'):snapshot.failed?reasons.process_scan_failed:
+        snapshot.rules.length+t(' 条规则',' rules',' 件'),stamp(snapshot.sample)+' JST'].join(' · ');
+      rules.replaceChildren();
+      if(!snapshot) {
+        history.replaceChildren();
+        lastHistory='';
+        if(waiting) notice.textContent=t('服务停止，修正未确认','Stopped. Edit unconfirmed.','停止のため未確認');
+        waiting=false;
+        form.hidden=true;
+        return;
+      }
+      if(waiting && !response.pending && snapshot.result?.nonce===waiting) {
+        waiting=false;
+        const ok=snapshot.result.status==='ok';
+        if(ok || snapshot.result.status==='export_failed') form.hidden=true;
+        notice.textContent=ok?t('统计已更新','Updated','更新済み'):snapshot.result.status==='export_failed'?
+          t('修正已保存，统计快照更新失败','Saved. Statistics export failed.','保存済み。統計の出力に失敗しました'):snapshot.result.status==='overlap'?
+          t('与已有会话重叠','Overlapping session','時間帯が重複しています'):t('请检查起止时间和游戏','Check game and times','ゲームと日時を確認してください');
+      }
+      for(const r of [...snapshot.rules].sort((a,b)=>Number(!!b.start)-Number(!!a.start))) {
+        const line=el(rules,'div',null,'wm-line');
+        const info=el(line,'div');
+        el(info,'b',r.game);
+        el(info,'small',[r.timeOnly?reasons.track_only:t('自动打卡','Daily','自動記録'),
+          ...(r.minimum && r.minimum<r.threshold?[t('计时门槛','Time minimum','計測基準')+' '+r.minimum+'s']:[]),
+          ...r.matches.map(m=>'PID '+m.pid+' / '+m.via)].join(' · '));
+        const meter=el(line,'div',null,'wm-meter');
+        const state=stale||snapshot.failed?'—':r.suspended&&!r.start?suspend:!r.start?t('未运行','Idle','未起動'):
+          r.suspended?t('挂起确认中','Suspended','停止確認中'):r.seconds>=r.threshold?
+          t('达标，等待退出结算','Ready · awaiting exit','終了待ち'):t('计时中','Timing','計測中');
+        el(meter,'small',state+' · '+duration(r.seconds)+' / '+r.threshold+'s');
+        const progress=el(meter,'progress');
+        progress.max=r.threshold;
+        progress.value=r.seconds;
+      }
+      renderHistory(snapshot.history);
+    } catch(e) {
+      enabled=false;
+      rules.replaceChildren();
+      status.textContent=e.message;
+    } finally {
+      loading=false;
+      add.disabled=!enabled || !snapshot?.rules.length;
+      history.inert=form.inert=!enabled;
+    }
+  }
+  return refresh;
 }

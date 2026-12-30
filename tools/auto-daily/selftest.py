@@ -2381,6 +2381,40 @@ class PlaytimeTracking(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_monitor_projection_and_undo(self):
+        game = next(iter(app.RULES))
+        start = app.now_jst().replace(hour=4, minute=59, second=0, microsecond=0) - timedelta(days=1)
+        end = start + timedelta(seconds=120)
+        raw = dict(session_id="a", game=game, start=start.isoformat(), end=end.isoformat(),
+                   duration_s=120, observed_playtime=True, reason="track_only")
+        self.store.data["sessions"].append(raw.copy())
+        tracker = Mock(games={})
+        change = dict(id="a", action="save", start=start.isoformat(),
+                      end=(end-timedelta(seconds=30)).isoformat())
+        app.correct_time(self.store, change, tracker)
+        for _ in range(2):
+            store = app.Store(self.root)
+            play, rows = app.adjusted(store)
+            self.assertEqual(play[game]["total_s"], 90)
+            self.assertEqual(play[game]["sessions"], 1)
+            trend = app.recent_activity(store, play, end, rows)["byGame"][game]
+            self.assertEqual(trend["dailyMs"][-2:], [60000, 30000])
+            self.assertEqual(store.data["sessions"], [raw])
+        app.correct_time(store, dict(id="a", action="exclude"), tracker)
+        self.assertEqual(app.adjusted(store)[0][game]["sessions"], 0)
+        manual = dict(change, id="", game=game, nonce="a"*36)
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            app.correct_time(store, manual, tracker)
+        app.correct_time(store, dict(id="a", action="undo"), tracker)
+        manual.update(start=end.isoformat(), end=(end+timedelta(seconds=60)).isoformat())
+        app.correct_time(store, manual, tracker)
+        self.assertEqual(app.adjusted(store)[0][game]["total_s"], 180)
+        snapshot = app.monitor_snapshot(store, tracker, {}, end, None)
+        self.assertEqual(snapshot["history"][0]["reason"], "manual")
+        app.correct_time(store, dict(id=snapshot["history"][0]["id"], action="undo"), tracker)
+        self.assertEqual(app.adjusted(store)[0][game]["total_s"], 120)
+        self.assertEqual(store.data["ledger"], {})
+
     def test_p1_riot_client_matches_but_game_process_never_does(self):
         self.assertEqual(app.match_game(r"C:\Riot Games\Riot Client\RiotClientServices.exe"), "瓦洛兰特")
         self.assertIsNone(app.match_game(r"C:\Riot Games\VALORANT\live\VALORANT-Win64-Shipping.exe"))

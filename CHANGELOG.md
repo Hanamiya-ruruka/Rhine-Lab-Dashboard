@@ -1,5 +1,25 @@
 # Rhine Terminal 变更记录
 
+## v2.3.2 · 2026-12-30
+
+### 简体中文
+
+- 系统更新页会显示并缓存 GitHub 最新正式版的更新说明。
+- 在「设置 → 后台服务」查看托管计时器的采样时间、进程匹配、阈值进度及最近 100 场会话的结算原因。修正过的记录会继续保留在列表中。
+- 支持按日本时间补录、修正起止时间、排除整场挂机及撤销修正。原始采样和日常打卡保持不变。请等待下一次采样确认保存。
+
+### English
+
+- System Updates now displays and caches release notes from GitHub.
+- Background Services now shows managed timer samples, process matches, threshold progress and the last 100 sessions plus edited entries.
+- Add or adjust intervals in JST, exclude idle sessions and undo changes. Corrections affect statistics only. Wait for the next sample to confirm.
+
+### 日本語
+
+- システム更新画面に GitHub の最新リリースノートを表示し、端末に保存します。
+- バックグラウンドサービスで計測時刻、プロセス、基準時間までの進捗、直近100件と修正済みの履歴を確認できます。
+- 日本時間での手動追加、時刻の修正、放置セッションの除外、修正の取り消しに対応しました。元の記録とデイリーの状態は変わりません。次回の計測時に保存結果が表示されます。
+
 ## v2.3.1 · 2026-12-22
 
 ### 简体中文

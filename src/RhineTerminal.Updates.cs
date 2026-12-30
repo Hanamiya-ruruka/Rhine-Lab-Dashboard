@@ -81,9 +81,10 @@ public partial class RhineTerminal
         sealed class Cache {
             public bool enabled = true;
             public long attempted, checkedAt;
-            public string tag, seen;
+            public string tag, seen, notes;
         }
         sealed class Release {
+            public string body { get; set; }
             public string tag_name { get; set; }
             public bool draft { get; set; }
             public bool prerelease { get; set; }
@@ -129,7 +130,7 @@ public partial class RhineTerminal
         {
             Version latest = Parse(Tag);
             return Json().Serialize(new {
-                delivery = delivery, progress = progress,
+                notes = latest == null ? null : cache.notes, delivery = delivery, progress = progress,
                 current = current.ToString(), latest = latest == null ? null : latest.ToString(),
                 available = latest != null && latest > current, unseen = latest != null && latest > current && Tag != cache.seen,
                 enabled = cache.enabled, checkedAt = cache.checkedAt, error = error,
@@ -159,6 +160,9 @@ public partial class RhineTerminal
                     if (release == null || release.draft || release.prerelease || Parse(release.tag_name) == null)
                         throw new InvalidDataException();
                     cache.tag = release.tag_name;
+                    cache.notes = (release.body ?? "").Trim();
+                    if (cache.notes.Length > 4000)
+                        cache.notes = cache.notes.Substring(0, 3999).TrimEnd() + "...";
                     cache.checkedAt = Now;
                 } catch (UpdateLimitException) { error = "limited"; }
                 catch (Exception) { error = "failed"; }

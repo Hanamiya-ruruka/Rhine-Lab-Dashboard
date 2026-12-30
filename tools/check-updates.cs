@@ -29,7 +29,7 @@ class CheckUpdates
             return;
         }
         int calls = 0;
-        string reply = "{\"tag_name\":\"v2.10.0\"}";
+        string reply = "{\"tag_name\":\"v2.10.0\",\"body\":\"Timer notes\"}";
         Func<CancellationToken,Task<string>> get = token => {
             calls++;
             if (reply == "offline") throw new IOException();
@@ -44,6 +44,7 @@ class CheckUpdates
         s.Seen();
         s = new RhineTerminal.UpdateService(home, current, get);
         s.Check(true).Wait();
+        Need((string)field("notes") == "Timer notes", "release notes survive restart");
         Need(calls == 1 && !(bool)field("unseen"), "cooldown and acknowledgement survive restart");
         s.Enable(false);
         s = new RhineTerminal.UpdateService(home, current, get);

@@ -21,8 +21,8 @@ using Microsoft.Web.WebView2.WinForms;
 // 版本基线：v1.0（2026-11-23 确立）。以后改动以 git tag v1.0 为基线递增。
 // 注意：RhineTerminal.Assistant.cs 里的 AssistantVersion（协议版本，当前 "3.0"）是接口契约，不要跟这里一起改。
 [assembly: System.Reflection.AssemblyTitle("Personal G Rhine Terminal")]
-[assembly: System.Reflection.AssemblyVersion("2.3.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.3.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.3.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.3.2.0")]
 
 public partial class RhineTerminal : Form
 {
@@ -409,7 +409,7 @@ public partial class RhineTerminal : Form
             Trace("REQ " + args.Request.Method + " " + args.Request.Uri);
             string absolutePath = new Uri(args.Request.Uri).AbsolutePath;   // /api/xxx
             string route = absolutePath.Substring(5);
-            if ((route == "terminal" || route == "storage" || route == "updates") &&
+            if ((route == "monitor" || route == "terminal" || route == "storage" || route == "updates") &&
                 (view.CoreWebView2.Source != "https://" + VirtualHost + "/index.html" ||
                  !args.Request.Headers.Contains("X-Desktop-Token") ||
                  args.Request.Headers.GetHeader("X-Desktop-Token") != "index.html"))
@@ -478,6 +478,25 @@ public partial class RhineTerminal : Form
     async Task<ApiResult> DispatchAsync(string route, string method, string body, string revisionHeader)
     {
         if (route == "updates") return await UpdateRequest(method, body);
+        if (route == "monitor")
+        {
+            bool running = watcherProcess != null && !watcherProcess.HasExited && control != null;
+            string snapshot = control + ".monitor", pending = control + ".edit";
+            if (method == "POST")
+            {
+                if (!running || !File.Exists(snapshot) || File.Exists(pending) ||
+                    DateTime.UtcNow - File.GetLastWriteTimeUtc(snapshot) > TimeSpan.FromSeconds(35))
+                    return ApiResult.Fail(409, "Watcher unavailable or busy");
+                if (body.Length > 4096 || !(Json().DeserializeObject(body) is Dictionary<string, object>))
+                    return ApiResult.Fail(400, "Invalid correction");
+                File.WriteAllText(pending + ".tmp", body);
+                File.Move(pending + ".tmp", pending);
+                return ApiResult.Ok("{}");
+            }
+            string data = running && File.Exists(snapshot) ? File.ReadAllText(snapshot) : "null";
+            return ApiResult.Ok(Json().Serialize(new { running, pending = running && File.Exists(pending),
+                data = Json().DeserializeObject(data) }));
+        }
         if (route == "terminal" && method == "GET") return TerminalStatus();
         if (route == "terminal" && method == "POST") return await ChangeOptions(body);
         if (route == "storage" && method == "POST") return await StorageAction(body);

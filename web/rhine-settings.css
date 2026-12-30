@@ -120,4 +120,21 @@
 #updateSection .update-actions {display:flex;flex-wrap:wrap;gap:8px}
 #updateInstall {padding:7px 13px}
 #updateSection .config-line > .update-actions {flex-shrink:1}
+#releaseSummary {white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto;padding:10px 12px;border-left:3px solid var(--orange);background:var(--paper);font-size:13px;line-height:1.65}
 #updateSection.has-update #updateVersions {color:#984000}
+#watchMonitor {font-size:13px;margin:12px 0 20px}
+#watchMonitor .wm-head,#watchMonitor .wm-line {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 5px;border-bottom:var(--rule)}
+#watchMonitor .wm-head {background:var(--ink);color:white;padding:7px 10px}
+#watchMonitor small,#watchMonitor .wm-head span {display:block;font-size:12px;line-height:1.6}
+#watchMonitor small {color:var(--mute);overflow-wrap:anywhere}
+#watchMonitor .wm-line>div:first-child {min-width:0;overflow-wrap:anywhere}
+#watchMonitor .wm-rules,#watchMonitor .wm-history {max-height:220px;overflow:auto;scrollbar-width:thin}
+#watchMonitor .wm-meter {min-width:42%;text-align:right}
+#watchMonitor progress {width:100%;height:6px;accent-color:var(--orange);display:block}
+#watchMonitor button {border:1px solid var(--ink);background:var(--paper);color:var(--ink);padding:4px 9px;cursor:pointer}
+#watchMonitor button:hover {background:var(--lime)}
+#watchMonitor button:disabled,#watchMonitor [inert] {opacity:.55}
+#watchMonitor .wm-actions,#watchMonitor .wm-form:not([hidden]) {display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+#watchMonitor .wm-form:not([hidden]),#watchMonitor .wm-note:not(:empty) {padding:10px;background:var(--paper);border-left:3px solid var(--orange)}
+#watchMonitor .wm-form small {width:100%}
+#watchMonitor input {padding:5px;border:var(--rule);font:12px var(--mono)}

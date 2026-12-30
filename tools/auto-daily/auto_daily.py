@@ -395,6 +395,136 @@ def playtime_totals(store):
     return store.data["playtime"]
 
 
+def observations(store):
+    for i, row in enumerate(store.data["sessions"]):
+        yield row.get("session_id") or "legacy-%d" % i, row
+    for key, row in store.data.get("playtime_recovery_receipts", {}).items():
+        if counted_session(row):
+            yield "recovery-" + key, dict(row, reason="recovered")
+
+
+def adjusted(store):
+    """Apply overrides to a projection only. Preserve totals without detailed history."""
+    edits = store.data.get("time_edits", {})
+    if not edits:
+        return playtime_totals(store), finalized_sessions(store)
+    play = {g: dict(v) for g, v in playtime_totals(store).items()}
+    rows, affected = [], set()
+    for key, row in observations(store):
+        if key in edits:
+            affected.add(row["game"])
+            if counted_session(row):
+                v = play[row["game"]]
+                v["total_s"] = round(v["total_s"] - row["duration_s"], 3)
+                v["sessions"] -= 1
+        elif counted_session(row):
+            rows.append(row)
+    for edit in edits.values():
+        if edit["duration_s"]:
+            rows.append(edit)
+            add_playtime(play, edit["game"], edit["duration_s"], edit["start"], edit["end"])
+    for game in affected:
+        known = [r for r in rows if r["game"] == game]
+        if game in play and len(known) == play[game]["sessions"]:
+            play[game]["last"] = max((r["end"] for r in known), default="")
+            play[game]["first"] = min((r["start"] for r in known), default="")
+    return play, rows
+
+
+def correct_time(store, request, tracker):
+    edits = dict(store.data.get("time_edits", {}))
+    key = request["id"]
+    original = dict(observations(store)).get(key)
+    row = edits.get(key, original)
+    if request["action"] == "undo":
+        del edits[key]
+    else:
+        if key and not row:
+            raise ValueError("missing")
+        if not key and not re.fullmatch("[a-f0-9-]{36}", request["nonce"]):
+            raise ValueError("nonce")
+        game = row["game"] if row else request["game"]
+        if game not in TRACKED_GAMES or (not row and game not in RULES):
+            raise ValueError("game")
+        if request["action"] == "exclude" and original:
+            edit = dict(game=game, start=original["start"], end=original["end"], duration_s=0)
+        elif request["action"] == "save":
+            start, end = [datetime.fromisoformat(request[k]) for k in ("start", "end")]
+            if not start.tzinfo or not end.tzinfo:
+                raise ValueError("timezone")
+            start, end = start.astimezone(JST), end.astimezone(JST)
+            if not 1970 <= start.year or not start < end <= now_jst():
+                raise ValueError("range")
+            if game in tracker.games and end > tracker.games[game].start:
+                raise ValueError("overlap")
+            for other, source in chain(observations(store), edits.items()):
+                if other == key or source["game"] != game:
+                    continue
+                v = source
+                if (v.get('duration_s') and start < datetime.fromisoformat(v["end"])
+                        and end > datetime.fromisoformat(v["start"])):
+                    raise ValueError("overlap")
+            edit = dict(game=game, start=start.isoformat(), end=end.isoformat(),
+                        duration_s=(end-start).total_seconds())
+        else:
+            raise ValueError("action")
+        edits[key or "manual-" + request["nonce"]] = edit
+    store.data["time_edits"] = edits
+    store.save()
+
+
+def monitor_snapshot(store, tracker, processes, stamp, result):
+    rules = []
+    suspended = getattr(processes, "suspended", ())
+    for game in RULES:
+        s = tracker.games.get(game)
+        rules.append(dict(game=game, timeOnly=game in TRACK_ONLY,
+                          threshold=DAILY_SECONDS.get(game, MIN_SECONDS),
+                          minimum=min(MIN_SECONDS, DAILY_SECONDS.get(game, MIN_SECONDS)),
+                          start=s.start.isoformat() if s else None,
+                          seconds=round(s.last_tick-s.tick, 3) if s else 0,
+                          suspended=any(processes[i][0] == game for i in suspended),
+                          matches=[dict(pid=i.pid, via=getattr(processes, "matches", {}).get(i, "path"))
+                                   for i in (processes or {}) if processes[i][0] == game]))
+    edits = store.data.get("time_edits", {})
+    history = []
+    for key, raw in observations(store):
+        v = edits.get(key, raw)
+        history.append(dict(id=key, game=v["game"], start=v["start"], end=v["end"],
+                            seconds=v["duration_s"], counted=bool(v["duration_s"]) if key in edits else counted_session(raw),
+                            edited=key in edits, action=raw.get("action"), reason=raw.get("reason"),
+                            suspended=raw.get("suspended", False)))
+    for key, v in edits.items():
+        if key.startswith("manual-"):
+            history.append(dict(id=key, game=v["game"], start=v["start"], end=v["end"],
+                                seconds=v["duration_s"], counted=True, edited=True, reason="manual"))
+    history.sort(key=lambda r: r["end"], reverse=True)
+    return dict(sample=stamp.isoformat(), failed=not getattr(processes, "complete", processes is not None),
+                rules=rules, history=history[:100] + [r for r in history[100:] if r["edited"]], result=result)
+
+
+def publish_monitor(store, tracker, processes, stamp, result, playtime):
+    pending = Path(MANAGED + ".edit")
+    consumed = pending.exists()
+    if consumed:
+        nonce = None
+        try:
+            request = json.loads(pending.read_text(encoding="utf-8-sig"))
+            if not isinstance(request, dict):
+                raise ValueError("request")
+            nonce = request.get("nonce")
+            correct_time(store, request, tracker)
+            result = "ok" if playtime.refresh(force=True) else "export_failed"
+        except (ValueError, KeyError, TypeError, OverflowError) as exc:
+            result = "overlap" if str(exc) == "overlap" else "invalid"
+        result = dict(nonce=nonce, status=result)
+    snapshot = monitor_snapshot(store, tracker, processes, stamp, result)
+    atomic_text(Path(MANAGED + ".monitor"), json.dumps(snapshot, ensure_ascii=False))
+    if consumed:
+        pending.unlink(missing_ok=True)
+    return result
+
+
 def heartbeat_path(root):
     return root / "data" / "open-sessions.json"
 
@@ -1086,6 +1216,7 @@ class Session:
     last: datetime
     last_tick: float
     match: str = "path"
+    suspended: bool = False
     uncertain_pids: set = field(default_factory=set)
 
 
@@ -1129,6 +1260,9 @@ class Tracker:
     def end(self, session, reason=None):
         row = self.engine.session(session.game, session.exe, session.start, session.last,
                                   session.last_tick - session.tick, reason, match=session.match)
+        if session.suspended:
+            row["suspended"] = True
+            self.engine.store.save()
         self.engine.store.diagnostic(
             "session_ended", session_id=row["session_id"], game=session.game,
             start=row["start"], end=row["end"], duration_s=row["duration_s"],
@@ -1197,6 +1331,8 @@ class Tracker:
                     reason = "process_identity_changed_or_path_unavailable"
                 if not current and any(i in processes and i not in ignored for i in old):
                     reason = "process_match_changed"
+                if old & ignored:
+                    session.suspended = True
                 self.end(session, reason)
                 del self.games[game]
 
@@ -1335,6 +1471,7 @@ def watch(args):
         if store.data["auth_stopped"]:
             print("Saved authorization stop is active; --reset-auth is required to rearm.", flush=True)
         scan_failed = False
+        result = None
         sequence = -1
         try:
             with sample_processes(args.interval) as samples:
@@ -1385,6 +1522,11 @@ def watch(args):
                         engine.observe_disk()
                     engine.flush()
                     playtime.refresh()
+                    if MANAGED:
+                        try:
+                            result = publish_monitor(store, tracker, processes, observed_at, result, playtime)
+                        except (OSError, ValueError, TypeError, KeyError, OverflowError) as exc:
+                            store.diagnostic("monitor_io", error=str(exc))
         except KeyboardInterrupt:
             pass
         finally:
@@ -1451,13 +1593,13 @@ def local_steam_aliases():
     return aliases
 
 
-def recent_activity(store, play, now):
+def recent_activity(store, play, now, rows=None):
     """Thirty game days, oldest first. Only finalized observations are exported."""
     day_ms = 86400000
     key = day_key(now)
     origin = datetime.fromisoformat(key).replace(hour=RESET_HOUR, tzinfo=JST) - timedelta(days=29)
     profiles = {}
-    for row in finalized_sessions(store):
+    for row in (finalized_sessions(store) if rows is None else rows):
         game = row["game"]
         if game not in TRACKED_GAMES or game not in play:
             continue
@@ -1496,7 +1638,7 @@ def recent_activity(store, play, now):
 
 
 def build_playtime(store, *, allow_network=True):
-    play = playtime_totals(store)
+    play, rows = adjusted(store)
     games = sorted(play.items(), key=lambda kv: -float(kv[1].get("total_s", 0)))
     # 只汇总当前跟踪的游戏和显式保留的历史记录。
     tracked = [{"game": game, "hours": round(float(v.get("total_s", 0)) / 3600, 2),
@@ -1537,7 +1679,7 @@ def build_playtime(store, *, allow_network=True):
     return {
         "ok": True,
         "generatedAt": now.isoformat(),
-        "activity": recent_activity(store, play, now),
+        "activity": recent_activity(store, play, now, rows),
         "totals": {"trackedHours": tracked_hours, "soloHours": round(minutes["solo"] / 60, 2),
                    "liveHours": round(minutes["live"] / 60, 2)},
         "tracked": tracked,
@@ -1607,12 +1749,13 @@ class PlaytimeExport:
         if not force and tick - self.last_refresh < PLAYTIME_REFRESH_SECONDS:
             return
         self.last_refresh = tick
-        data, _ = write_playtime(self.store, allow_network=False)
+        data, success = write_playtime(self.store, allow_network=False)
         if (self._needs_name_lookup(data) and tick - self.last_lookup >= 3600
                 and (self.lookup is None or not self.lookup.is_alive())):
             self.last_lookup = tick
             self.lookup = Thread(target=self.warm_names, daemon=True)
             self.lookup.start()
+        return success
 
 
 @dataclass(frozen=True)

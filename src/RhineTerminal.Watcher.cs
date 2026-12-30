@@ -58,7 +58,7 @@ public partial class RhineTerminal
         watcherProcess = null;
         watcherSecret = null;
         if (control != null)
-            foreach (var ext in new[] { ".stop", ".ready", ".saved", ".activity", ".blocked", ".upgrade" })
+            foreach (var ext in new[] { ".stop", ".ready", ".saved", ".activity", ".blocked", ".upgrade", ".monitor", ".edit", ".edit.tmp", ".monitor.tmp" })
                 try { File.Delete(control + ext); } catch (Exception ex) { Trace(ex.Message); }
     }
     void Supervise()

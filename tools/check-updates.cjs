@@ -24,7 +24,7 @@ async function check(browser, lang) {
     if (url.pathname === '/api/updates') {
       const action = req.postDataJSON()?.action;
       if (action) actions.push(action);
-      if (action === 'auto') Object.assign(state, {delivery:'idle',latest:'2.4.0',available:true,unseen:true,checkedAt:Date.now(),next:86400000});
+      if (action === 'auto') Object.assign(state, {delivery:'idle',latest:'2.4.0',notes:'计时诊断 <b>test</b>',available:true,unseen:true,checkedAt:Date.now(),next:86400000});
       if (action === 'download') Object.assign(state,{delivery:'downloading',progress:42});
       if (!action && state.delivery === 'downloading') state.delivery = 'waiting';
       else if (!action && state.delivery === 'waiting') state.delivery = 'ready';
@@ -53,6 +53,7 @@ async function check(browser, lang) {
   await page.click('#settingsButton');
   assert.ok(await page.locator('#updateCheck').evaluate(el =>
     el.getBoundingClientRect().bottom <= document.querySelector('#general').getBoundingClientRect().bottom + 1));
+  assert.equal(await page.innerText('#releaseSummary'),'计时诊断 <b>test</b>');
   await page.click('#updateAuto');
   await page.click('#updateCheck');
   await page.waitForFunction(() => document.querySelector('#updateResult').textContent.includes('GitHub'));
